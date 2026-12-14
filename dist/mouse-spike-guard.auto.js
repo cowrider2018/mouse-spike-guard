@@ -3,9 +3,26 @@
 "use strict";
 var MouseSpikeGuard = (() => {
   var __defProp = Object.defineProperty;
+  var __defProps = Object.defineProperties;
   var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
   var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getOwnPropSymbols = Object.getOwnPropertySymbols;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __propIsEnum = Object.prototype.propertyIsEnumerable;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __spreadValues = (a, b) => {
+    for (var prop in b || (b = {}))
+      if (__hasOwnProp.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    if (__getOwnPropSymbols)
+      for (var prop of __getOwnPropSymbols(b)) {
+        if (__propIsEnum.call(b, prop))
+          __defNormalProp(a, prop, b[prop]);
+      }
+    return a;
+  };
+  var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   var __export = (target, all) => {
     for (var name in all)
       __defProp(target, name, { get: all[name], enumerable: true });
@@ -25,11 +42,13 @@ var MouseSpikeGuard = (() => {
   __export(auto_exports, {
     DEFAULTS: () => DEFAULTS,
     DEFAULT_EVENTS: () => DEFAULT_EVENTS,
+    VIEW_DEFAULTS: () => VIEW_DEFAULTS,
     createSpikeFilter: () => createSpikeFilter,
     guard: () => guard,
     install: () => install,
     isSpike: () => isSpike,
-    requestRawPointerLock: () => requestRawPointerLock
+    requestRawPointerLock: () => requestRawPointerLock,
+    viewThreshold: () => viewThreshold
   });
 
   // src/core.ts
@@ -87,17 +106,46 @@ var MouseSpikeGuard = (() => {
     return () => fixed;
   }
 
+  // src/view.ts
+  var VIEW_DEFAULTS = Object.freeze({ share: 0.25, min: 100, max: 300 });
+  function viewThreshold(win = window, options = {}) {
+    var _a, _b, _c;
+    const share = (_a = options.share) != null ? _a : VIEW_DEFAULTS.share;
+    const min = (_b = options.min) != null ? _b : VIEW_DEFAULTS.min;
+    const max = (_c = options.max) != null ? _c : VIEW_DEFAULTS.max;
+    let crossOrigin = false;
+    const pageSize = () => {
+      var _a2;
+      const top = (_a2 = win.top) != null ? _a2 : win;
+      if (top === win) return [win.innerWidth, win.innerHeight];
+      if (!crossOrigin) {
+        try {
+          return [top.innerWidth, top.innerHeight];
+        } catch (e) {
+          crossOrigin = true;
+        }
+      }
+      return [win.outerWidth, win.outerHeight];
+    };
+    const limit = (size) => size > 0 ? Math.min(max, Math.max(min, size * share)) : max;
+    return () => {
+      const [width, height] = pageSize();
+      return { x: limit(width), y: limit(height) };
+    };
+  }
+
   // src/guard.ts
   var DEFAULT_EVENTS = Object.freeze(["pointermove", "mousemove"]);
   function install(options = {}) {
-    var _a, _b;
+    var _a, _b, _c;
     const win = (_a = options.target) != null ? _a : window;
     const doc = win.document;
     const types = (_b = options.events) != null ? _b : DEFAULT_EVENTS;
+    const threshold = (_c = options.threshold) != null ? _c : viewThreshold(win);
     const filters = /* @__PURE__ */ new Map();
     const stats = {};
     for (const type of types) {
-      const filter = createSpikeFilter(options);
+      const filter = createSpikeFilter(__spreadProps(__spreadValues({}, options), { threshold }));
       filters.set(type, filter);
       stats[type] = filter.stats;
     }

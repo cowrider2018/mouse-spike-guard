@@ -19,6 +19,13 @@ const move = (dx: number, dy: number, type = 'mousemove', pointerType = 'mouse')
   );
 };
 
+/** Resize the page, as happy-dom allows. */
+const setViewport = (width: number, height: number): void =>
+  (window as unknown as { happyDOM: { setViewport(size: { width: number; height: number }): void } }).happyDOM.setViewport({
+    width,
+    height,
+  });
+
 beforeEach(() => {
   document.body.innerHTML = '<canvas></canvas>';
   canvas = document.querySelector('canvas')!;
@@ -33,6 +40,7 @@ afterEach(() => {
   guard?.uninstall();
   guard = undefined;
   setLock(null);
+  setViewport(1024, 768);
 });
 
 describe('install', () => {
@@ -101,6 +109,19 @@ describe('install', () => {
     move(0, 1);
     move(1500, 0);
     expect(seen).toHaveLength(2);
+  });
+
+  it('sets its limits from the size of the page, so a small window catches a small fake jump', () => {
+    guard = install();
+    setViewport(527, 307);
+    move(2, 0);
+    move(210, 0); // a jump of about 35% of 527 px
+    setViewport(1536, 703);
+    move(2, 0);
+    move(210, 0); // a real fast movement in a large window
+    move(1, 2);
+    move(1, 246); // a vertical jump of about 35% of 703 px
+    expect(seen.map(([, dx, dy]) => [dx, dy])).toEqual([[2, 0], [2, 0], [210, 0], [1, 2]]);
   });
 
   it('guards only the event types it is given', () => {

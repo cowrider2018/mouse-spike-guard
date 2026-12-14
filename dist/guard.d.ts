@@ -5,8 +5,10 @@
  * (Three.js, Babylon, Phaser, PlayCanvas, Unity and Godot web builds alike), and calls stopImmediatePropagation on a
  * movement the spike filter drops. It only acts while the pointer is locked, so hover and UI are never touched.
  * The one listener it cannot get ahead of is a capture listener on the window added before it: install it first.
+ *
+ * Unless a threshold is given, the limits follow the size of the page (see view.ts), since a fake jump does too.
  */
-import { type SpikeOptions, type SpikeStats } from './core.js';
+import { type SpikeOptions, type SpikeStats, type Threshold } from './core.js';
 /** What onSpike is told about a dropped movement. */
 export interface SpikeInfo {
     /** The event type, such as 'pointermove' or 'mousemove'. */
@@ -18,6 +20,11 @@ export interface SpikeInfo {
     event: MouseEvent;
 }
 export interface GuardOptions extends SpikeOptions {
+    /**
+     * Movements up to this many px along an axis are never dropped. Default: viewThreshold(target), a quarter of the
+     * page's width and height, between 100 and 300 px.
+     */
+    threshold?: Threshold;
     /** The window to guard. Default: the global window. */
     target?: Window;
     /** The movement events to guard. Default: pointermove and mousemove. */
