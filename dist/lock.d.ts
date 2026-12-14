@@ -1,7 +1,8 @@
 /**
  * Pointer lock with raw input. `unadjustedMovement` asks the browser for the mouse's own counts, without the operating
- * system's acceleration; it also makes fake jumps rarer. It changes how the mouse feels (no acceleration), which suits
- * aiming games but not every game, so it is a separate, opt-in helper and the guard never calls it.
+ * system's acceleration. In Chrome on Windows it also stops the browser moving the hidden cursor back to the centre near
+ * the page's edge, which is where fake jumps come from, so it removes them at the source. It changes how the mouse feels
+ * (no acceleration), so the guard asks for it only when installed with `rawInput: true`.
  */
 export type LockOptions = {
     unadjustedMovement?: boolean;
