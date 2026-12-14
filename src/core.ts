@@ -55,7 +55,7 @@ export function createSpikeFilter(options: SpikeOptions = {}): SpikeFilter {
   let prevAt = -Infinity;
   return {
     accept(dx, dy, time) {
-      const size = Math.hypot(dx, dy);
+      const size = Math.hypot(dx, dy) || 0; // a missing coordinate must not poison the previous movement with NaN
       const fake = isSpike(size, prev, time - prevAt, opts);
       prev = size;
       prevAt = time;

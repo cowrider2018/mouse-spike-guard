@@ -57,6 +57,12 @@ describe('createSpikeFilter', () => {
     expect(f.stats.dropped).toBe(2);
   });
 
+  it('keeps guarding after a movement with a missing coordinate', () => {
+    const f = createSpikeFilter();
+    expect(f.accept(NaN, NaN, 0)).toBe(true);
+    expect(f.accept(0, 2000, 16)).toBe(false);
+  });
+
   it('treats a long pause as stillness', () => {
     const f = createSpikeFilter();
     f.accept(0, 200, 0);
