@@ -1,4 +1,4 @@
-/*! mouse-spike-guard v0.1.0 | MIT License */
+/*! mouse-spike-guard v0.1.1 | MIT License */
 /* Defines the global MouseSpikeGuard; call MouseSpikeGuard.install() to start guarding. */
 "use strict";
 var MouseSpikeGuard = (() => {

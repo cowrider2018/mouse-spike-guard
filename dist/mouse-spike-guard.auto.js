@@ -1,4 +1,4 @@
-/*! mouse-spike-guard v0.1.0 | MIT License */
+/*! mouse-spike-guard v0.1.1 | MIT License */
 /* Guards as soon as it loads; MouseSpikeGuard.guard.stats shows what it dropped. */
 "use strict";
 var MouseSpikeGuard = (() => {

@@ -1,4 +1,4 @@
-/*! mouse-spike-guard v0.1.0 | MIT License */
+/*! mouse-spike-guard v0.1.1 | MIT License */
 
 // src/core.ts
 var DEFAULTS = Object.freeze({ threshold: 300, ratio: 6, calmMs: 100 });
