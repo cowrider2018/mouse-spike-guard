@@ -15,12 +15,38 @@
   ],
   "license": "MIT",
   "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./auto": {
+      "types": "./dist/auto.d.ts",
+      "default": "./dist/auto.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./dist/mouse-spike-guard.js",
+  "jsdelivr": "./dist/mouse-spike-guard.js",
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/auto.js",
+    "./dist/mouse-spike-guard.auto.js"
+  ],
   "scripts": {
+    "build": "node scripts/build.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "check": "tsc --noEmit && vitest run"
+    "test": "npm run build && vitest run",
+    "check": "npm run build && tsc --noEmit && vitest run"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
