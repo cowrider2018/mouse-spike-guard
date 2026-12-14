@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mouse-spike-guard demo</title>
+<!-- The one line a game needs. Load it before the game's own scripts. -->
+<script src="../dist/mouse-spike-guard.auto.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101418; color: #dde3ea; font: 14px/1.5 system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #hud { position: fixed; left: 12px; top: 12px; padding: 10px 14px; background: rgba(0, 0, 0, 0.6); border-radius: 6px; white-space: pre; pointer-events: none; }
+  #flash { position: fixed; left: 50%; top: 20%; transform: translateX(-50%); padding: 6px 14px; border-radius: 6px; background: #b3261e; color: #fff; font-weight: 600; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud"></div>
+<div id="flash">fake jump dropped</div>
+<script>
+  // The "game". It knows nothing about the guard: it reads movementX the way any game does.
+  const canvas = document.getElementById('view');
+  const ctx = canvas.getContext('2d');
+  const hud = document.getElementById('hud');
+  const flash = document.getElementById('flash');
+  const SENSITIVITY = 0.004; // radians per px
+  let yaw = 0;
+  let lastDX = 0;
+
+  document.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement !== canvas) return;
+    yaw += e.movementX * SENSITIVITY;
+    lastDX = e.movementX;
+  });
+
+  // Demo controls, not part of a game.
+  let guard = MouseSpikeGuard.guard;
+  let raw = false;
+  canvas.addEventListener('click', () => {
+    if (document.pointerLockElement === canvas) return;
+    const lock = raw ? MouseSpikeGuard.requestRawPointerLock(canvas) : Promise.resolve(canvas.requestPointerLock());
+    lock.catch((e) => console.warn('pointer lock refused:', e));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyJ' && document.pointerLockElement === canvas) {
+      // what the browser bug looks like: one lone huge movement between normal ones
+      canvas.dispatchEvent(new MouseEvent('mousemove', { movementX: 2500, movementY: 0, bubbles: true }));
+    } else if (e.code === 'KeyG') {
+      if (guard) { guard.uninstall(); guard = null; } else guard = MouseSpikeGuard.install();
+    } else if (e.code === 'KeyR') {
+      raw = !raw;
+    }
+  });
+
+  let shownDrops = 0;
+  const frame = () => {
+    const w = (canvas.width = canvas.clientWidth);
+    const h = (canvas.height = canvas.clientHeight);
+    ctx.fillStyle = '#1b2430';
+    ctx.fillRect(0, h / 2, w, h / 2);
+    // sixteen pillars round the player, seen through a 90 degree view
+    const fov = Math.PI / 2;
+    for (let i = 0; i < 16; i++) {
+      let rel = (i / 16) * 2 * Math.PI - yaw;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      if (Math.abs(rel) > fov) continue;
+      const x = w / 2 + (rel / fov) * w;
+      ctx.fillStyle = `hsl(${i * 22.5}, 60%, 55%)`;
+      ctx.fillRect(x - 18, h / 2 - 120, 36, 240);
+      ctx.fillStyle = '#101418';
+      ctx.font = '600 16px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(i), x, h / 2);
+    }
+    ctx.strokeStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 8, h / 2); ctx.lineTo(w / 2 + 8, h / 2);
+    ctx.moveTo(w / 2, h / 2 - 8); ctx.lineTo(w / 2, h / 2 + 8);
+    ctx.stroke();
+
+    const stats = guard ? guard.stats.mousemove : null;
+    if (stats && stats.dropped > shownDrops) {
+      flash.style.transition = 'none';
+      flash.style.opacity = '1';
+      requestAnimationFrame(() => { flash.style.transition = ''; flash.style.opacity = '0'; });
+    }
+    shownDrops = stats ? stats.dropped : 0;
+    const locked = document.pointerLockElement === canvas;
+    hud.textContent = [
+      locked ? 'Mouse turns the view. Esc to release.' : 'Click to lock the mouse.',
+      'J  inject a fake jump of 2500 px (while locked)',
+      `G  guard: ${guard ? 'ON' : 'OFF'}`,
+      `R  raw input on the next lock: ${raw ? 'ON' : 'OFF'}`,
+      '',
+      `dropped: ${stats ? stats.dropped : '-'}   largest: ${stats ? Math.round(stats.max) + ' px' : '-'}`,
+      `last movementX the game saw: ${lastDX}`,
+    ].join('\n');
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
