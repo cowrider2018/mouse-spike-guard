@@ -35,10 +35,23 @@
   // Demo controls, not part of a game.
   let guard = MouseSpikeGuard.guard;
   let raw = false;
+  // what the current lock really has, which can differ from what was asked for
+  let rawNow = '';
+  const limits = MouseSpikeGuard.viewThreshold();
   canvas.addEventListener('click', () => {
     if (document.pointerLockElement === canvas) return;
-    const lock = raw ? MouseSpikeGuard.requestRawPointerLock(canvas) : Promise.resolve(canvas.requestPointerLock());
-    lock.catch((e) => console.warn('pointer lock refused:', e));
+    const refused = (e) => console.warn('pointer lock refused:', e);
+    if (raw) {
+      MouseSpikeGuard.requestRawPointerLock(canvas)
+        .then((on) => { rawNow = on ? 'active' : 'not supported, plain lock'; })
+        .catch(refused);
+    } else {
+      rawNow = 'off';
+      Promise.resolve(canvas.requestPointerLock()).catch(refused);
+    }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== canvas) rawNow = '';
   });
   document.addEventListener('keydown', (e) => {
     if (e.code === 'KeyJ' && document.pointerLockElement === canvas) {
@@ -90,8 +103,10 @@
       'J  inject a fake jump of 2500 px (while locked)',
       `G  guard: ${guard ? 'ON' : 'OFF'}`,
       `R  raw input on the next lock: ${raw ? 'ON' : 'OFF'}`,
+      `   raw input in this lock: ${locked ? rawNow || '...' : '-'}`,
       '',
       `dropped: ${stats ? stats.dropped : '-'}   largest: ${stats ? Math.round(stats.max) + ' px' : '-'}`,
+      `limits for this window: x ${Math.round(limits().x)} px, y ${Math.round(limits().y)} px`,
       `last movementX the game saw: ${lastDX}`,
     ].join('\n');
     requestAnimationFrame(frame);

@@ -24,16 +24,16 @@ beforeEach(async () => {
 });
 
 describe('requestRawPointerLock', () => {
-  it('asks for raw input', async () => {
+  it('asks for raw input, and says it took effect', async () => {
     const { el, calls } = element(() => Promise.resolve());
-    await requestRawPointerLock(el);
+    await expect(requestRawPointerLock(el)).resolves.toBe(true);
     expect(calls).toEqual([{ unadjustedMovement: true }]);
   });
 
   it('locks without raw input where it is not supported, and goes straight there afterwards', async () => {
     const { el, calls } = element(notSupported, () => Promise.resolve());
-    await requestRawPointerLock(el);
-    await requestRawPointerLock(el);
+    await expect(requestRawPointerLock(el)).resolves.toBe(false);
+    await expect(requestRawPointerLock(el)).resolves.toBe(false);
     expect(calls).toEqual([{ unadjustedMovement: true }, undefined, undefined]);
   });
 
@@ -43,9 +43,9 @@ describe('requestRawPointerLock', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('resolves at once in browsers whose requestPointerLock returns nothing', async () => {
+  it('resolves at once, as a plain lock, in browsers whose requestPointerLock returns nothing', async () => {
     const { el, calls } = element(() => undefined);
-    await expect(requestRawPointerLock(el)).resolves.toBeUndefined();
+    await expect(requestRawPointerLock(el)).resolves.toBe(false);
     expect(calls).toHaveLength(1);
   });
 
@@ -60,7 +60,7 @@ describe('requestRawPointerLock', () => {
     const { el, calls } = element(() => {
       throw Object.assign(new Error('raw input unsupported'), { name: 'NotSupportedError' });
     }, () => Promise.resolve());
-    await requestRawPointerLock(el);
+    await expect(requestRawPointerLock(el)).resolves.toBe(false);
     expect(calls).toEqual([{ unadjustedMovement: true }, undefined]);
   });
 });

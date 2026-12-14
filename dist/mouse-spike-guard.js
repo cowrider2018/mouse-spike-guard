@@ -179,11 +179,11 @@ var MouseSpikeGuard = (() => {
 
   // src/lock.ts
   var rawSupported = true;
-  function requestRawPointerLock(el) {
+  function lockWithRawInput(el, lock, options) {
     const request = (raw) => {
       try {
-        const result = el.requestPointerLock.call(el, raw ? { unadjustedMovement: true } : void 0);
-        return result && typeof result.then === "function" ? result : Promise.resolve();
+        const result = lock.call(el, raw ? __spreadProps(__spreadValues({}, options), { unadjustedMovement: true }) : options);
+        return result && typeof result.then === "function" ? result.then(() => raw) : Promise.resolve(false);
       } catch (e) {
         return Promise.reject(e);
       }
@@ -194,6 +194,9 @@ var MouseSpikeGuard = (() => {
       rawSupported = false;
       return request(false);
     });
+  }
+  function requestRawPointerLock(el) {
+    return lockWithRawInput(el, el.requestPointerLock);
   }
   return __toCommonJS(index_exports);
 })();

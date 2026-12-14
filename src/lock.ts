@@ -4,22 +4,23 @@
  * aiming games but not every game, so it is a separate, opt-in helper and the guard never calls it.
  */
 
-type LockRequest = (options?: { unadjustedMovement?: boolean }) => Promise<void> | void;
+export type LockOptions = { unadjustedMovement?: boolean } & Record<string, unknown>;
+export type LockRequest = (this: Element, options?: LockOptions) => Promise<void> | void;
 
 /** Turned off once the browser says raw input is not supported, so later locks go straight to a plain one. */
 let rawSupported = true;
 
 /**
- * Lock the pointer to `el`, asking for raw input, and lock without it where the browser does not support it.
- * Call it from a user gesture (a click or key press), as requestPointerLock itself requires.
- * Resolves when locked; rejects as requestPointerLock does for any other reason. In older browsers whose
- * requestPointerLock returns nothing, it resolves at once: watch pointerlockchange there.
+ * Lock `el` through `lock` (a requestPointerLock), asking for raw input on top of `options`, and lock again without it
+ * where the browser does not support it. Resolves true when the lock has raw input and false when it is a plain lock;
+ * rejects as requestPointerLock does for any other reason.
  */
-export function requestRawPointerLock(el: Element): Promise<void> {
-  const request = (raw: boolean): Promise<void> => {
+export function lockWithRawInput(el: Element, lock: LockRequest, options?: LockOptions): Promise<boolean> {
+  const request = (raw: boolean): Promise<boolean> => {
     try {
-      const result = (el.requestPointerLock as unknown as LockRequest).call(el, raw ? { unadjustedMovement: true } : undefined);
-      return result && typeof result.then === 'function' ? result : Promise.resolve();
+      const result = lock.call(el, raw ? { ...options, unadjustedMovement: true } : options);
+      // older browsers return nothing; they also predate raw input, so the lock is a plain one
+      return result && typeof result.then === 'function' ? result.then(() => raw) : Promise.resolve(false);
     } catch (e) {
       return Promise.reject(e);
     }
@@ -30,4 +31,14 @@ export function requestRawPointerLock(el: Element): Promise<void> {
     rawSupported = false;
     return request(false);
   });
+}
+
+/**
+ * Lock the pointer to `el`, asking for raw input, and lock without it where the browser does not support it.
+ * Call it from a user gesture (a click or key press), as requestPointerLock itself requires.
+ * Resolves true when the lock has raw input, false when it is a plain lock (including older browsers whose
+ * requestPointerLock returns nothing, where it resolves at once: watch pointerlockchange there).
+ */
+export function requestRawPointerLock(el: Element): Promise<boolean> {
+  return lockWithRawInput(el, el.requestPointerLock as unknown as LockRequest);
 }
