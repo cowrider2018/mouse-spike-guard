@@ -1,0 +1,27 @@
+{
+  "name": "mouse-spike-guard",
+  "version": "0.1.0",
+  "description": "Drops the lone, huge fake mouse movements browsers sometimes report under pointer lock, before your game sees them.",
+  "keywords": [
+    "pointer-lock",
+    "pointerlock",
+    "mouse",
+    "movementX",
+    "spike",
+    "camera",
+    "fps",
+    "game",
+    "webgl"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}
