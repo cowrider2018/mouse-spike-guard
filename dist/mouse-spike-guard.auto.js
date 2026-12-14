@@ -106,6 +106,42 @@ var MouseSpikeGuard = (() => {
     return () => fixed;
   }
 
+  // src/lock.ts
+  var rawSupported = true;
+  function lockWithRawInput(el, lock, options) {
+    const request = (raw) => {
+      try {
+        const result = lock.call(el, raw ? __spreadProps(__spreadValues({}, options), { unadjustedMovement: true }) : options);
+        return result && typeof result.then === "function" ? result.then(() => raw) : Promise.resolve(false);
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    };
+    if (!rawSupported) return request(false);
+    return request(true).catch((e) => {
+      if ((e == null ? void 0 : e.name) !== "NotSupportedError") throw e;
+      rawSupported = false;
+      return request(false);
+    });
+  }
+  function requestRawPointerLock(el) {
+    return lockWithRawInput(el, el.requestPointerLock);
+  }
+  function rawInputForAllLocks(win) {
+    const proto = win.Element.prototype;
+    const original = proto.requestPointerLock;
+    if (typeof original !== "function") return () => {
+    };
+    const withRawInput = function(options) {
+      if (options && "unadjustedMovement" in options) return Promise.resolve(original.call(this, options));
+      return lockWithRawInput(this, original, options).then(() => void 0);
+    };
+    proto.requestPointerLock = withRawInput;
+    return () => {
+      if (proto.requestPointerLock === withRawInput) proto.requestPointerLock = original;
+    };
+  }
+
   // src/view.ts
   var VIEW_DEFAULTS = Object.freeze({ share: 0.25, min: 100, max: 300 });
   function viewThreshold(win = window, options = {}) {
@@ -166,6 +202,7 @@ var MouseSpikeGuard = (() => {
     };
     for (const type of types) win.addEventListener(type, onMove, true);
     doc.addEventListener("pointerlockchange", onLockChange);
+    const restoreLock = options.rawInput ? rawInputForAllLocks(win) : void 0;
     let installed = true;
     return {
       stats,
@@ -174,30 +211,9 @@ var MouseSpikeGuard = (() => {
         installed = false;
         for (const type of types) win.removeEventListener(type, onMove, true);
         doc.removeEventListener("pointerlockchange", onLockChange);
+        restoreLock == null ? void 0 : restoreLock();
       }
     };
-  }
-
-  // src/lock.ts
-  var rawSupported = true;
-  function lockWithRawInput(el, lock, options) {
-    const request = (raw) => {
-      try {
-        const result = lock.call(el, raw ? __spreadProps(__spreadValues({}, options), { unadjustedMovement: true }) : options);
-        return result && typeof result.then === "function" ? result.then(() => raw) : Promise.resolve(false);
-      } catch (e) {
-        return Promise.reject(e);
-      }
-    };
-    if (!rawSupported) return request(false);
-    return request(true).catch((e) => {
-      if ((e == null ? void 0 : e.name) !== "NotSupportedError") throw e;
-      rawSupported = false;
-      return request(false);
-    });
-  }
-  function requestRawPointerLock(el) {
-    return lockWithRawInput(el, el.requestPointerLock);
   }
 
   // src/auto.ts

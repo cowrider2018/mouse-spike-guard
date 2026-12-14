@@ -31,6 +31,13 @@ export interface GuardOptions extends SpikeOptions {
     events?: readonly string[];
     /** Called for every dropped movement, e.g. to log it. */
     onSpike?: (info: SpikeInfo) => void;
+    /**
+     * Ask for raw input on every pointer lock on the page, including the ones an engine requests itself, and lock
+     * without it where the browser does not support it. In Chrome on Windows this removes the cause of the fake jumps,
+     * since the browser then stops moving the hidden cursor back to the centre. It also turns off the system's mouse
+     * acceleration, which changes how the mouse feels, so it is off by default.
+     */
+    rawInput?: boolean;
 }
 export interface Guard {
     /**

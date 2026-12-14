@@ -20,3 +20,9 @@ export declare function lockWithRawInput(el: Element, lock: LockRequest, options
  * requestPointerLock returns nothing, where it resolves at once: watch pointerlockchange there).
  */
 export declare function requestRawPointerLock(el: Element): Promise<boolean>;
+/**
+ * Make every requestPointerLock on `win`'s elements ask for raw input, including the ones a game engine makes itself,
+ * which the game's own code cannot reach. A request that states unadjustedMovement keeps its own choice.
+ * Returns a function that puts the original back. Where the browser has no pointer lock, it changes nothing.
+ */
+export declare function rawInputForAllLocks(win: Window): () => void;

@@ -42,3 +42,24 @@ export function lockWithRawInput(el: Element, lock: LockRequest, options?: LockO
 export function requestRawPointerLock(el: Element): Promise<boolean> {
   return lockWithRawInput(el, el.requestPointerLock as unknown as LockRequest);
 }
+
+/**
+ * Make every requestPointerLock on `win`'s elements ask for raw input, including the ones a game engine makes itself,
+ * which the game's own code cannot reach. A request that states unadjustedMovement keeps its own choice.
+ * Returns a function that puts the original back. Where the browser has no pointer lock, it changes nothing.
+ */
+export function rawInputForAllLocks(win: Window): () => void {
+  const proto = (win as unknown as { Element: typeof Element }).Element.prototype;
+  const original = proto.requestPointerLock as unknown as LockRequest | undefined;
+  if (typeof original !== 'function') return () => {};
+  const withRawInput = function (this: Element, options?: LockOptions): Promise<void> {
+    if (options && 'unadjustedMovement' in options) return Promise.resolve(original.call(this, options));
+    return lockWithRawInput(this, original, options).then(() => undefined);
+  };
+  type Method = typeof proto.requestPointerLock;
+  proto.requestPointerLock = withRawInput as unknown as Method;
+  return () => {
+    // put it back only if nothing has replaced it since
+    if (proto.requestPointerLock === (withRawInput as unknown)) proto.requestPointerLock = original as unknown as Method;
+  };
+}
