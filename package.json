@@ -14,6 +14,15 @@
     "webgl"
   ],
   "license": "MIT",
+  "author": "cowrider2018",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cowrider2018/mouse-spike-guard.git"
+  },
+  "homepage": "https://github.com/cowrider2018/mouse-spike-guard#readme",
+  "bugs": {
+    "url": "https://github.com/cowrider2018/mouse-spike-guard/issues"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -42,7 +51,9 @@
     "build": "node scripts/build.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && vitest run",
-    "check": "npm run build && tsc --noEmit && vitest run"
+    "check": "npm run build && tsc --noEmit && vitest run",
+    "version": "npm run build && git add dist",
+    "prepublishOnly": "npm run check"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
