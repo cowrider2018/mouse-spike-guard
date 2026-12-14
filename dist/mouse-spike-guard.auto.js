@@ -35,40 +35,56 @@ var MouseSpikeGuard = (() => {
   // src/core.ts
   var DEFAULTS = Object.freeze({ threshold: 300, ratio: 6, calmMs: 100 });
   function isSpike(size, prev, gap, options = DEFAULTS) {
-    const { threshold, ratio, calmMs } = withDefaults(options);
-    return size > threshold && size > ratio * (gap < calmMs ? prev : 0);
+    var _a, _b, _c;
+    return rule(
+      size,
+      prev,
+      gap,
+      (_a = options.threshold) != null ? _a : DEFAULTS.threshold,
+      (_b = options.ratio) != null ? _b : DEFAULTS.ratio,
+      (_c = options.calmMs) != null ? _c : DEFAULTS.calmMs
+    );
   }
   function createSpikeFilter(options = {}) {
-    const opts = withDefaults(options);
+    var _a, _b, _c;
+    const ratio = (_a = options.ratio) != null ? _a : DEFAULTS.ratio;
+    const calmMs = (_b = options.calmMs) != null ? _b : DEFAULTS.calmMs;
+    const limits = toLimits((_c = options.threshold) != null ? _c : DEFAULTS.threshold);
     const stats = { dropped: 0, max: 0 };
-    let prev = 0;
+    let prevX = 0;
+    let prevY = 0;
     let prevAt = -Infinity;
     return {
       accept(dx, dy, time) {
-        const size = Math.hypot(dx, dy) || 0;
-        const fake = isSpike(size, prev, time - prevAt, opts);
-        prev = size;
+        const x = Math.abs(dx) || 0;
+        const y = Math.abs(dy) || 0;
+        const gap = time - prevAt;
+        const limit = limits();
+        const fake = rule(x, prevX, gap, limit.x, ratio, calmMs) || rule(y, prevY, gap, limit.y, ratio, calmMs);
+        prevX = x;
+        prevY = y;
         prevAt = time;
         if (fake) {
           stats.dropped++;
-          stats.max = Math.max(stats.max, size);
+          stats.max = Math.max(stats.max, Math.hypot(x, y));
         }
         return !fake;
       },
       reset() {
-        prev = 0;
+        prevX = 0;
+        prevY = 0;
         prevAt = -Infinity;
       },
       stats
     };
   }
-  function withDefaults(options) {
-    var _a, _b, _c;
-    return {
-      threshold: (_a = options.threshold) != null ? _a : DEFAULTS.threshold,
-      ratio: (_b = options.ratio) != null ? _b : DEFAULTS.ratio,
-      calmMs: (_c = options.calmMs) != null ? _c : DEFAULTS.calmMs
-    };
+  function rule(size, prev, gap, threshold, ratio, calmMs) {
+    return size > threshold && size > ratio * (gap < calmMs ? prev : 0);
+  }
+  function toLimits(threshold) {
+    if (typeof threshold === "function") return threshold;
+    const fixed = typeof threshold === "number" ? { x: threshold, y: threshold } : { x: threshold.x, y: threshold.y };
+    return () => fixed;
   }
 
   // src/guard.ts

@@ -63,6 +63,36 @@ describe('createSpikeFilter', () => {
     expect(f.accept(0, 2000, 16)).toBe(false);
   });
 
+  it('judges each axis on its own, so a vertical jump in the middle of a horizontal turn is caught', () => {
+    const f = createSpikeFilter({ threshold: { x: 300, y: 150 } });
+    expect(f.accept(60, 1, 0)).toBe(true);
+    expect(f.accept(60, 2, 16)).toBe(true);
+    // the combined length (249) is under 300 and under 6 times the previous (360), but 246 stands out vertically
+    expect(f.accept(40, 246, 32)).toBe(false);
+  });
+
+  it('judges the size of a movement, not its direction', () => {
+    const f = createSpikeFilter();
+    expect(f.accept(-3, 0, 0)).toBe(true);
+    expect(f.accept(-900, 0, 16)).toBe(false);
+  });
+
+  it('takes one number as the limit for both axes', () => {
+    const f = createSpikeFilter({ threshold: 500 });
+    expect(f.accept(0, 400, 0)).toBe(true);
+    expect(f.accept(400, 0, 200)).toBe(true);
+    expect(f.accept(600, 0, 400)).toBe(false);
+  });
+
+  it('asks a threshold function on every movement', () => {
+    let limit = 1000;
+    const f = createSpikeFilter({ threshold: () => ({ x: limit, y: limit }) });
+    expect(f.accept(1, 0, 0)).toBe(true);
+    expect(f.accept(500, 0, 200)).toBe(true);
+    limit = 200;
+    expect(f.accept(500, 0, 400)).toBe(false);
+  });
+
   it('treats a long pause as stillness', () => {
     const f = createSpikeFilter();
     f.accept(0, 200, 0);
