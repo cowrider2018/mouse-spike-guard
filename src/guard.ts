@@ -6,7 +6,7 @@
  * movement the spike filter drops. It only acts while the pointer is locked, so hover and UI are never touched.
  * The one listener it cannot get ahead of is a capture listener on the window added before it: install it first.
  */
-import { createSpikeFilter, type SpikeFilter, type SpikeOptions, type SpikeStats } from './core';
+import { createSpikeFilter, type SpikeFilter, type SpikeOptions, type SpikeStats } from './core.js';
 
 /** What onSpike is told about a dropped movement. */
 export interface SpikeInfo {

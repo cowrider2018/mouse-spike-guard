@@ -1,5 +1,5 @@
-export { createSpikeFilter, DEFAULTS, isSpike } from './core';
-export type { SpikeFilter, SpikeOptions, SpikeStats } from './core';
-export { DEFAULT_EVENTS, install } from './guard';
-export type { Guard, GuardOptions, SpikeInfo } from './guard';
-export { requestRawPointerLock } from './lock';
+export { createSpikeFilter, DEFAULTS, isSpike } from './core.js';
+export type { SpikeFilter, SpikeOptions, SpikeStats } from './core.js';
+export { DEFAULT_EVENTS, install } from './guard.js';
+export type { Guard, GuardOptions, SpikeInfo } from './guard.js';
+export { requestRawPointerLock } from './lock.js';
