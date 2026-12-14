@@ -2,9 +2,9 @@
  * The spike filter itself: plain numbers in, keep-or-drop out. No DOM, no clock of its own, so it runs anywhere and
  * ports to any language in a few lines.
  *
- * Under pointer lock, browsers (Chrome on Windows especially) now and then report one huge bogus movement, which spins
- * a camera round in a single frame. A real fast flick builds up movement by movement; a fake jump appears right after
- * a small movement, or out of stillness. So a movement is dropped when it is both
+ * Under pointer lock, browsers (Chrome on Windows especially) can slip one huge bogus movement into the middle of a
+ * turn, which spins a camera round in a single frame. A real fast flick builds up movement by movement; a fake jump
+ * appears all at once, many times larger than the movement just before it. So a movement is dropped when it is both
  *   - larger than `threshold` px, and
  *   - more than `ratio` times the previous movement, where a previous movement older than `calmMs` counts as 0.
  * A dropped movement still becomes "the previous movement": if the hand really is that fast, the next one passes.

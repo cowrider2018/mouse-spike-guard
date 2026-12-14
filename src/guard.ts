@@ -65,7 +65,7 @@ export function install(options: GuardOptions = {}): Guard {
     e.stopImmediatePropagation();
     options.onSpike?.({ type: e.type, dx, dy, size: Math.hypot(dx, dy), event: m });
   };
-  // a fresh lock starts from stillness: the first movement after it is the one most often fake
+  // a fresh lock starts from stillness: movements from before it say nothing about the ones after
   const onLockChange = (): void => {
     for (const filter of filters.values()) filter.reset();
   };
