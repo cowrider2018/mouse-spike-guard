@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>raw input feel test</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101418; color: #dde3ea; font: 14px/1.5 system-ui, sans-serif; }
+  #view { position: fixed; inset: 0; overflow: hidden; }
+  #cam { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+  .face {
+    position: absolute; left: -1000px; top: -1000px; width: 2000px; height: 2000px;
+    display: flex; align-items: center; justify-content: center;
+    font: 700 160px system-ui, sans-serif; color: rgba(255, 255, 255, 0.45);
+    background-color: #1b2430;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.12) 2px, transparent 2px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.12) 2px, transparent 2px);
+    background-size: 100px 100px;
+  }
+  /* the horizon, on the four walls */
+  .wall { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
+  .wall::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 2px); height: 4px; background: rgba(120, 200, 255, 0.6); }
+  #cross { position: fixed; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; pointer-events: none; }
+  #cross::before, #cross::after { content: ''; position: absolute; background: #fff; }
+  #cross::before { left: 7px; top: 0; width: 2px; height: 16px; }
+  #cross::after { left: 0; top: 7px; width: 16px; height: 2px; }
+  #hud { position: fixed; left: 12px; top: 12px; padding: 10px 14px; background: rgba(0, 0, 0, 0.6); border-radius: 6px; }
+  #hud pre { margin: 8px 0 0; font: inherit; }
+  #hud button { font: inherit; margin-right: 6px; padding: 4px 10px; border: 1px solid #556; border-radius: 4px; background: #222a35; color: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="view"><div id="cam">
+  <div class="face wall" style="transform: rotateY(0deg) translateZ(-1000px)">N 0°</div>
+  <div class="face wall" style="transform: rotateY(-90deg) translateZ(-1000px)">E 90°</div>
+  <div class="face wall" style="transform: rotateY(180deg) translateZ(-1000px)">S 180°</div>
+  <div class="face wall" style="transform: rotateY(90deg) translateZ(-1000px)">W 270°</div>
+  <div class="face" style="transform: rotateX(-90deg) translateZ(-1000px)">UP</div>
+  <div class="face" style="transform: rotateX(90deg) translateZ(-1000px)">DOWN</div>
+</div></div>
+<div id="cross"></div>
+<div id="hud">
+  <button id="mode" tabindex="-1"></button><button id="raw" tabindex="-1"></button>
+  <pre id="info"></pre>
+</div>
+<script>
+  // A feel test for raw input: no library, only the browser's own pointer lock.
+  const view = document.getElementById('view');
+  const cam = document.getElementById('cam');
+  const cross = document.getElementById('cross');
+  const modeButton = document.getElementById('mode');
+  const rawButton = document.getElementById('raw');
+  const info = document.getElementById('info');
+
+  let yaw = 0;
+  let pitch = 0;
+  let sensitivity = 0.08; // degrees per count
+  let rawWanted = false;  // the switch
+  let rawNow = '-';       // what the current lock really has
+  let note = '';
+
+  const locked = () => document.pointerLockElement === view;
+
+  // Lock, or change the current lock, with raw input as the switch says.
+  async function lock() {
+    const wanted = rawWanted;
+    note = '';
+    const refused = (e) => `lock refused: ${e.name}${e.name === 'SecurityError' ? ' (right after Esc the browser waits about a second)' : ''}`;
+    try {
+      const result = view.requestPointerLock({ unadjustedMovement: wanted });
+      const promised = !!(result && result.then);
+      if (promised) await result;
+      rawNow = !wanted ? 'off' : promised ? 'active' : 'asked for, browser did not say';
+    } catch (e) {
+      if (!(wanted && e.name === 'NotSupportedError')) { note = refused(e); return; }
+      rawNow = 'not supported here, plain lock';
+      try { await view.requestPointerLock(); } catch (e2) { note = refused(e2); }
+    }
+  }
+  function switchMode() {
+    if (locked()) document.exitPointerLock();
+    else lock();
+  }
+  // Changing raw input inside a lock is not enough: Chrome leaves the hidden cursor where raw input let it drift, often
+  // against the screen's edge, and a plain lock then stops seeing movement towards that edge. So unlock and lock again.
+  let relock = false;
+  function switchRaw() {
+    rawWanted = !rawWanted;
+    if (locked()) { relock = true; document.exitPointerLock(); }
+  }
+
+  // Likely fake jumps: the browser moving its hidden cursor back to the centre, reported as movement. They are about
+  // a third to a half of the page's width or height, and arrive right after the previous movement or as the first
+  // movement of a lock. Counted only: they still turn the view, as they would in a game without the guard.
+  let lastT = -Infinity;
+  let first = true;
+  let fakes = 0;
+  let largest = 0;
+  document.addEventListener('mousemove', (e) => {
+    if (!locked()) return;
+    const gap = e.timeStamp - lastT;
+    lastT = e.timeStamp;
+    const band = (d, size) => Math.abs(d) >= 0.33 * size && Math.abs(d) <= 0.52 * size;
+    if ((band(e.movementX, innerWidth) || band(e.movementY, innerHeight)) && (first || gap < 2)) {
+      fakes++;
+      largest = Math.max(largest, Math.abs(e.movementX), Math.abs(e.movementY));
+    }
+    first = false;
+    yaw += e.movementX * sensitivity;
+    pitch = Math.max(-89, Math.min(89, pitch - e.movementY * sensitivity));
+  });
+  document.addEventListener('pointerlockchange', () => {
+    first = true;
+    if (locked()) return;
+    rawNow = '-';
+    if (relock) { relock = false; lock(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'Space') { e.preventDefault(); switchMode(); }
+    else if (e.code === 'KeyR') switchRaw();
+    else if (e.code === 'BracketLeft') sensitivity /= 1.25;
+    else if (e.code === 'BracketRight') sensitivity *= 1.25;
+  });
+  modeButton.addEventListener('click', () => { modeButton.blur(); switchMode(); });
+  rawButton.addEventListener('click', () => { rawButton.blur(); switchRaw(); });
+
+  const frame = () => {
+    const eye = innerWidth / 2; // a 90 degree wide view
+    view.style.perspective = `${eye}px`;
+    cam.style.transform = `translateZ(${eye}px) rotateX(${pitch}deg) rotateY(${yaw}deg)`;
+    const on = locked();
+    cross.style.display = on ? '' : 'none';
+    modeButton.textContent = on ? 'Show mouse (Space)' : 'Enter 3D view (Space)';
+    rawButton.textContent = `Raw input: ${rawWanted ? 'ON' : 'OFF'} (R)`;
+    const facing = ((yaw % 360) + 360) % 360;
+    info.textContent = [
+      on ? '3D view: the mouse turns the camera. Esc also shows the mouse.' : 'Mouse shown: the view stays still.',
+      `raw input in this lock: ${on ? rawNow : '-'}`,
+      `sensitivity: ${sensitivity.toFixed(3)}° per count  ([ and ] to change)`,
+      `facing ${facing.toFixed(0)}°, pitch ${pitch.toFixed(0)}°`,
+      `likely fake jumps: ${fakes}${fakes ? `, largest ${largest} px` : ''}`,
+      'Raw input skips the pointer speed and acceleration set in the operating system.',
+      note,
+    ].filter(Boolean).join('\n');
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
