@@ -1,4 +1,4 @@
-/*! mouse-spike-guard v0.2.0 | MIT License */
+/*! mouse-spike-guard v0.3.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
 var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
