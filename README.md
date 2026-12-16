@@ -14,15 +14,13 @@ Games that never lock the pointer are not affected, and neither are desktop buil
 
 ## How it works
 
-In Chrome on Windows, fake movements come from the way pointer lock is implemented. To keep the hidden cursor inside the page, Chrome moves it back to the centre whenever it enters the outer 15% of the page, and now and then that trip is reported as mouse movement. A fake movement is therefore the distance from the cursor to the centre: along the axis that set it off, a third to a half of the page's width or height. It arrives within a millisecond of the real movement before it, often twice in a row. The same trip can also appear as the first movement of a lock, when the player clicks near the edge of the page while the mouse is moving. With raw input, Chrome stops moving the cursor back, so these fake movements never arise.
+In Chrome on Windows, fake movements come from the way pointer lock is implemented. To keep the hidden cursor inside the page, Chrome moves it back to the centre whenever it enters the outer 15% of the page, and now and then that trip is reported as mouse movement. A fake movement is therefore the distance from the cursor to the centre: along the axis that set it off, at least a third of the page's width or height. It arrives within a millisecond of the real movement before it, often twice in a row. The same trip can also appear as the first movement of a lock, when the player clicks near the edge of the page while the mouse is moving. With raw input, Chrome stops moving the cursor back, so these fake movements never arise.
 
-That gives the guard its main check. A movement of a third to a half of the page's width or height, arriving less than 2 ms after the one before it or as the first movement of a lock, is dropped as a jump back to the centre. No hand crosses a third of the screen in 2 ms, so this check needs no assumptions about how fast players move.
+Real movement, on the other hand, arrives once a frame, and the few real movements that follow another within 2 ms are small, because no hand crosses a third of the page in 2 ms. So the guard drops a movement when, along either axis, it is at least a third of the page's width or height, and it arrives less than 2 ms after the one before it or as the first movement of a lock. The rule makes no assumptions about how fast players move, so a real flick is kept however fast it is and whatever the frame rate.
 
-A second check, by speed, backs it up against fake movements of other causes. A movement larger than a limit, a quarter of the page's width or height between 100 and 300 pixels, is dropped when it is more than six times as fast as the fastest movement of the 20 ms before. Speed is a movement's size over the time since the one before, so a stalled frame that delivers several frames of real movement at once is not mistaken for a jump. After 100 ms without movement the first movement is not judged, because out of stillness a flick and a fake look alike; and a movement this check dropped vouches for the next one a few milliseconds later, so a hand that really is that fast loses one event at most.
+To leave the game's code untouched, the guard listens on the window in the capture phase. That phase runs before every listener on the document or an element, so the guard can stop a fake movement before the game sees it. It acts only while the pointer is locked and only on the mouse, so menus, hover, touchscreen and pen input are unaffected. Each time the pointer is locked again, the guard starts afresh.
 
-To leave the game's code untouched, the guard listens on the window in the capture phase. That phase runs before every listener on the document or an element, so the guard can stop a fake movement before the game sees it. It acts only while the pointer is locked and only on the mouse, so menus, hover, touchscreen and pen input are unaffected. Each time the pointer is locked again, both checks start afresh.
-
-Both checks were tested in Chrome 158 on one Windows 10 machine, with mouse movement injected at the operating-system level so that every real movement was known. The tests covered steady turns, flicks, relocks, a small window, 100% and 125% display scaling and full CPU load, plus about three minutes of simulated play mixing tracking, flicks, pauses and relocks. Of about 62,000 movements, the guard dropped all 48 fake ones and none of the real ones. With raw input on, the same play produced no fake movements at all.
+The rule was tested in Chrome 158 on one Windows 10 machine, with mouse movement injected at the operating-system level so that every real movement was known. The tests covered steady turns, flicks, relocks, a small window, 100% and 125% display scaling, 143 Hz and 60 Hz displays and full CPU load, including about nine minutes of simulated play mixing tracking, flicks, pauses and relocks. Of about 81,000 movements, the guard dropped all 60 fake ones and none of the real ones. With raw input on, the same play produced no fake movements at all.
 
 ## How to use it
 
@@ -99,35 +97,25 @@ While the game runs, press F12 to open the console and type:
 MouseSpikeGuard.guard.stats
 ```
 
-For each event type, the result shows how many fake movements were dropped (`dropped`), how many of those were jumps back to the centre (`recentred`), and the largest in pixels (`max`). One fake movement usually arrives as both a pointer event and a mouse event, so the two counts normally match and should not be added. Zero means no glitch has happened yet, which is normal. To watch the guard catch one, open the [demo](#demo).
+For each event type, the result shows how many fake movements were dropped (`dropped`) and the largest in pixels (`max`). One fake movement usually arrives as both a pointer event and a mouse event, so the two counts normally match and should not be added. Zero means no glitch has happened yet, which is normal. To watch the guard catch one, open the [demo](#demo).
 
 With an npm import there is no global, but `import { guard } from 'mouse-spike-guard/auto'` gives the same object; if you call `install()` yourself, look at the guard it returns.
 
 ## Advanced use
 
-The defaults suit most games, so this section is optional. Each part describes a situation, then what to do.
-
-Most adjustments are settings for `install()`, loaded the same way as for raw input, for example:
-
-```js
-install({ threshold: 600 });
-```
-
-### Real fast movements are dropped
-
-Only the speed check can mistake a real movement for a fake one, since the jump back to the centre is recognised by a pattern no hand produces. With very high sensitivity, or a high-DPI mouse with raw input, set `threshold` to a fixed number of pixels, for example 600, and the speed check's limits stop following the page's size; `{ x: 600, y: 300 }` sets the two axes separately. Alternatively, raise `ratio`, how many times faster than before a movement must be to count as sudden.
+The defaults suit most games, so this section is optional. Each part describes a situation, then what to do. Settings for `install()` are passed the same way as for raw input.
 
 ### Fake jumps still get through
 
-The fix at the root is raw input. Where that is not an option, lowering `threshold` or `ratio` makes the speed check stricter, at a slightly higher risk of catching a real flick. Check the [known limits](#known-limits) too, since some set-ups have not been tested yet.
+First check the [known limits](#known-limits), since some set-ups have not been tested yet. The fix at the root is raw input, which stops Chrome from moving the cursor back at all.
 
 ### Measuring how often players hit it
 
-To see whether the glitch happens on players' machines, pass a function as `onSpike`. It is called for every dropped movement, with the check that dropped it as `reason`, `'recentre'` or `'speed'`, so it can write a log or report to analytics:
+To see whether the glitch happens on players' machines, pass a function as `onSpike`. It is called for every dropped movement, so it can write a log or report to analytics:
 
 ```js
 install({
-  onSpike: (spike) => console.warn('Dropped a fake movement of', spike.dx, spike.dy, 'by', spike.reason),
+  onSpike: (spike) => console.warn('Dropped a fake movement of', spike.dx, spike.dy),
 });
 ```
 
@@ -144,45 +132,31 @@ canvas.addEventListener('click', async () => {
 
 ### Games with their own input handling
 
-If movement passes through the game's own input or replay system instead of coming straight from browser events, `createSpikeFilter()` provides the two checks alone. Pass it each movement as it arrives, with its event's `timeStamp`, and `accept()` answers whether to keep it, while `check()` also says which check dropped it. A frame's time or a frame's total will not do, because the jump back to the centre is recognised by arriving within 2 ms of the movement before it. Call `reset()` whenever the pointer is locked again. The filter needs the page's size from `pageSize()` for the first check; without it, only the speed check runs, with a fixed limit of 300 pixels unless given `viewThreshold()`:
+If movement passes through the game's own input or replay system instead of coming straight from browser events, `createSpikeFilter()` provides the rule alone. It needs the page's size, which `pageSize()` reads. Pass it each movement as it arrives, with its event's `timeStamp`, and `accept()` answers whether to keep it. A frame's time or a frame's total will not do, because a fake movement is recognised by arriving within 2 ms of the movement before it. Call `reset()` whenever the pointer is locked again.
 
 ```js
-import { createSpikeFilter, pageSize, viewThreshold } from 'mouse-spike-guard';
+import { createSpikeFilter, pageSize } from 'mouse-spike-guard';
 
-const filter = createSpikeFilter({ page: pageSize(), threshold: viewThreshold() });
+const filter = createSpikeFilter({ page: pageSize() });
 
 // for every mouse movement event:
 if (filter.accept(e.movementX, e.movementY, e.timeStamp)) camera.turn(e.movementX, e.movementY);
 ```
 
-The checks are short enough to port to another language. In pseudocode, with times in milliseconds:
+The rule is short enough to port to another language. In pseudocode, with times in milliseconds:
 
 ```
 for each movement (dx, dy) at time t:
-    x = |dx|; y = |dy|; gap = t - prevTime
-    # the jump back to the centre
-    if (gap < 2 or this is the first movement of the lock)
-            and (x is 33-52% of the page's width or y is 33-52% of its height):
-        drop it
-    # the speed check, for anything not dropped already
-    calm = gap >= calmMs
-    vx = x / step; vy = y / step, where step = 2 if calm, otherwise max(gap, 2)
-    if not calm:
-        baseX, baseY = the fastest vx, vy kept at most 20 ms before prevTime
-        if the previous movement was dropped by this check and gap >= 3:
-            raise baseX, baseY to its vx, vy
-        if (x > limitX and vx > ratio * baseX) or (y > limitY and vy > ratio * baseY):
-            drop it
-    if calm: forget the kept speeds
-    if kept: remember (t, vx, vy)
-    prevTime = t        # also when the movement was dropped
+    soon = this is the first movement of the lock, or t - prevTime < 2
+    prevTime = t                      # also when the movement is dropped
+    drop it if soon and (|dx| >= 0.33 * page width or |dy| >= 0.33 * page height)
 whenever the pointer is locked or unlocked:
-    forget the kept speeds; the next movement is the first of the lock
+    the next movement is the first of the lock
 ```
 
 ### Games in an iframe
 
-Games shown in an iframe, as on itch.io, need nothing special as long as the game's own page loads the guard. Chrome moves the cursor back based on the whole tab, so both checks use the outer page's size; where the outer page is on another origin and its size cannot be read, the browser window's size stands in, which is slightly larger. Only if the outer page has to load the guard, point it at the game's window with `install({ target: iframe.contentWindow })`, which requires both pages to share an origin.
+Games shown in an iframe, as on itch.io, need nothing special as long as the game's own page loads the guard. Chrome moves the cursor back based on the whole tab, so the guard uses the outer page's size; where the outer page is on another origin and its size cannot be read, the browser window's size stands in, which is slightly larger. Only if the outer page has to load the guard, point it at the game's window with `install({ target: iframe.contentWindow })`, which requires both pages to share an origin.
 
 ### pointerrawupdate
 
@@ -202,13 +176,15 @@ Load the guard before the game. The browser calls the window's capture listeners
 
 A dropped movement disappears rather than becoming zero, so the game simply receives one event fewer.
 
-The jump back to the centre is recognised from the page's size as Chrome sees it, which has so far been tested only with the game filling the tab at 100% page zoom, without docked developer tools, in windows down to 532 × 314 pixels. Page zoom, iframes and docked developer tools are still to be tested; until then, only the speed check is sure to cover them.
+The jump back to the centre is recognised from the page's size as Chrome sees it, which has so far been tested only with the game filling the tab at 100% page zoom, without docked developer tools, in windows down to 532 × 314 pixels. Page zoom, iframes and docked developer tools are still to be tested, and the guard may miss fake movements there.
 
-A fake movement of another cause that stays under the speed check's limits gets through.
+The smaller the window, the smaller a third of it. In a window only a few hundred pixels high, a very fast real movement that comes right after Chrome moves the cursor back could reach that size and be dropped; the tests found none at 532 × 314 pixels.
+
+A fake movement of another cause, one that is smaller than a third of the page or does not arrive within 2 ms of the movement before it, gets through. None has been seen so far.
 
 ## Demo
 
-[`examples/index.html`](examples/index.html) is a small page whose view turns with the mouse and which knows nothing about the guard. Open it and click to lock the mouse. J then sends what Chrome sends, a small movement followed within the same millisecond by a jump of 36% of the page's width; G toggles the guard for comparison, and R requests raw input on the next lock. The page shows whether the current lock really got raw input, and the speed check's limits for the window's current size.
+[`examples/index.html`](examples/index.html) is a small page whose view turns with the mouse and which knows nothing about the guard. Open it and click to lock the mouse. J then sends what Chrome sends, a small movement followed within the same millisecond by a jump of 36% of the page's width; G toggles the guard for comparison, and R requests raw input on the next lock. The page shows whether the current lock really got raw input, and how large a jump back to the centre is at the window's current size.
 
 ## Settings and functions at a glance
 
@@ -216,14 +192,11 @@ Settings for `install()`, all optional:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `threshold` | A quarter of the page's width and height, between 100 and 300 | The speed check never drops movements up to this many pixels on each axis. A number, `{ x, y }`, or a function returning `{ x, y }`. |
-| `ratio` | `6` | How many times faster than before a movement must be for the speed check to count it as sudden. |
-| `calmMs` | `100` | After this many milliseconds without movement, the mouse counts as still. |
 | `page` | The tab's page | A function returning the page's `{ width, height }`, for recognising the jump back to the centre. |
 | `rawInput` | `false` | Makes every pointer lock on the page ask for raw input. |
 | `events` | `['pointermove', 'mousemove']` | The movement events to check. |
 | `target` | `window` | The window to guard. |
-| `onSpike` | none | Called with `{ type, dx, dy, size, reason, event }` for each dropped movement. |
+| `onSpike` | none | Called with `{ type, dx, dy, size, event }` for each dropped movement. |
 
 Functions and values the package provides:
 
@@ -232,10 +205,9 @@ Functions and values the package provides:
 | `install(settings)` | Starts a guard and returns it, with `stats` and `uninstall()`. |
 | `guard` | The guard the auto version started; only in `.auto.js` and `mouse-spike-guard/auto`. |
 | `requestRawPointerLock(element)` | Locks the mouse with raw input, or normally where that is unsupported, and resolves to whether raw input was used. |
-| `createSpikeFilter(settings)` | Returns the bare filter, with `accept(dx, dy, timeMs)`, `check(dx, dy, timeMs)`, `reset()` and `stats`. |
+| `createSpikeFilter({ page })` | Returns the bare filter, with `accept(dx, dy, timeMs)`, `reset()` and `stats`. |
 | `pageSize(window)` | Returns a function that gives the tab's page size, for `createSpikeFilter`. |
-| `viewThreshold(window, settings)` | Returns a function that gives the speed check's limits from the page's size, for `createSpikeFilter`. |
-| `DEFAULTS`, `VIEW_DEFAULTS`, `DEFAULT_EVENTS` | The defaults above. |
+| `DEFAULT_EVENTS` | The default for `events`. |
 
 ## Development and license
 
