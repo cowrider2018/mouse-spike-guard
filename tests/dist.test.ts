@@ -68,7 +68,7 @@ describe('mouse-spike-guard.js', () => {
 describe('ESM build', () => {
   it('exports the whole API', () => {
     expect(Object.keys(esm).sort()).toEqual(
-      ['DEFAULTS', 'DEFAULT_EVENTS', 'VIEW_DEFAULTS', 'createSpikeFilter', 'install', 'isSpike', 'requestRawPointerLock', 'viewThreshold'].sort(),
+      ['DEFAULTS', 'DEFAULT_EVENTS', 'VIEW_DEFAULTS', 'createSpikeFilter', 'install', 'isSpike', 'pageSize', 'requestRawPointerLock', 'viewThreshold'].sort(),
     );
   });
 

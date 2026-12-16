@@ -47,6 +47,7 @@ var MouseSpikeGuard = (() => {
     guard: () => guard,
     install: () => install,
     isSpike: () => isSpike,
+    pageSize: () => pageSize,
     requestRawPointerLock: () => requestRawPointerLock,
     viewThreshold: () => viewThreshold
   });
@@ -144,28 +145,31 @@ var MouseSpikeGuard = (() => {
 
   // src/view.ts
   var VIEW_DEFAULTS = Object.freeze({ share: 0.25, min: 100, max: 300 });
+  function pageSize(win = window) {
+    let crossOrigin = false;
+    return () => {
+      var _a;
+      const top = (_a = win.top) != null ? _a : win;
+      if (top === win) return { width: win.innerWidth, height: win.innerHeight };
+      if (!crossOrigin) {
+        try {
+          return { width: top.innerWidth, height: top.innerHeight };
+        } catch (e) {
+          crossOrigin = true;
+        }
+      }
+      return { width: win.outerWidth, height: win.outerHeight };
+    };
+  }
   function viewThreshold(win = window, options = {}) {
     var _a, _b, _c;
     const share = (_a = options.share) != null ? _a : VIEW_DEFAULTS.share;
     const min = (_b = options.min) != null ? _b : VIEW_DEFAULTS.min;
     const max = (_c = options.max) != null ? _c : VIEW_DEFAULTS.max;
-    let crossOrigin = false;
-    const pageSize = () => {
-      var _a2;
-      const top = (_a2 = win.top) != null ? _a2 : win;
-      if (top === win) return [win.innerWidth, win.innerHeight];
-      if (!crossOrigin) {
-        try {
-          return [top.innerWidth, top.innerHeight];
-        } catch (e) {
-          crossOrigin = true;
-        }
-      }
-      return [win.outerWidth, win.outerHeight];
-    };
-    const limit = (size) => size > 0 ? Math.min(max, Math.max(min, size * share)) : max;
+    const size = pageSize(win);
+    const limit = (px) => px > 0 ? Math.min(max, Math.max(min, px * share)) : max;
     return () => {
-      const [width, height] = pageSize();
+      const { width, height } = size();
       return { x: limit(width), y: limit(height) };
     };
   }

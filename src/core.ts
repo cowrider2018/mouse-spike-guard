@@ -19,6 +19,12 @@ export interface AxisLimits {
   y: number;
 }
 
+/** The size of a page in px; 0 where it is unknown. */
+export interface PageSize {
+  width: number;
+  height: number;
+}
+
 /**
  * Movements up to this many px along an axis are never dropped. Either one number for both axes, a limit per axis,
  * or a function that is asked on every movement, so that the limits can follow something that changes, such as the
