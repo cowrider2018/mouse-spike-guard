@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 describe('install', () => {
-  // the page is 1024 x 768 unless a test resizes it; a jump back to the centre is about 35% of it
+  // the page is 1024 x 768 unless a test resizes it; a jump back to the centre is at least a third of it
 
   it("stops a fake jump before the game's listener sees it, and lets real movements through", () => {
     guard = install();
@@ -60,7 +60,7 @@ describe('install', () => {
       ['mousemove', 10, 0],
       ['mousemove', 5, 0],
     ]);
-    expect(guard.stats.mousemove).toEqual({ dropped: 1, recentred: 1, max: 360 });
+    expect(guard.stats.mousemove).toEqual({ dropped: 1, max: 360 });
   });
 
   it('leaves every movement alone while the pointer is not locked', () => {
@@ -103,32 +103,24 @@ describe('install', () => {
     setLock(canvas);
     move(52, 0, { after: 300 }); // a real first movement
     expect(seen.map(([, dx]) => dx)).toEqual([10, 20, 52]);
-    expect(guard.stats.mousemove.recentred).toBe(1);
+    expect(guard.stats.mousemove.dropped).toBe(1);
   });
 
-  it('tells onSpike what it dropped and why', () => {
+  it('tells onSpike what it dropped', () => {
     const spikes: SpikeInfo[] = [];
     guard = install({ onSpike: (info) => spikes.push(info) });
     move(0, 1);
     move(-600, 800, { after: 0.5 });
-    move(0, 1);
-    move(2000, 0);
-    expect(spikes.map((s) => [s.dx, s.dy, s.reason])).toEqual([
-      [-600, 800, 'speed'],
-      [2000, 0, 'speed'],
-    ]);
-    expect(spikes[0]).toMatchObject({ type: 'mousemove', size: 1000 });
+    expect(spikes).toHaveLength(1);
+    expect(spikes[0]).toMatchObject({ type: 'mousemove', dx: -600, dy: 800, size: 1000 });
     expect(spikes[0].event).toBeInstanceOf(MouseEvent);
-    move(0, 1);
-    move(0, 290, { after: 0.5 });
-    expect(spikes[2]).toMatchObject({ dy: 290, reason: 'recentre' });
   });
 
-  it('takes the speed check limits from its options', () => {
-    guard = install({ threshold: 2000 });
-    move(0, 1);
-    move(1500, 0);
-    expect(seen).toHaveLength(2);
+  it('keeps a large real movement that comes a frame after the one before', () => {
+    guard = install();
+    move(-106, 1, { after: 30 });
+    move(-600, 4, { after: 16 }); // a flick at 60 Hz
+    expect(seen.map(([, dx]) => dx)).toEqual([-106, -600]);
   });
 
   it('recognises the jump back to the centre however large or small the page is', () => {
@@ -143,18 +135,17 @@ describe('install', () => {
     move(1, 2);
     move(1, 246, { after: 0.5 }); // 35% of 703 px
     expect(seen.map(([, dx, dy]) => [dx, dy])).toEqual([[34, 0], [34, 0], [50, 0], [210, 0], [1, 2]]);
-    expect(guard.stats.mousemove.recentred).toBe(2);
+    expect(guard.stats.mousemove.dropped).toBe(2);
   });
 
   it('takes the page size from its options', () => {
     const turn = () => {
-      move(600, 0);
-      move(600, 0);
-      move(700, 0, { after: 0.5 }); // 68% of the real page, 35% of a page 2000 px wide
+      move(10, 0);
+      move(400, 0, { after: 0.5 }); // 39% of the real page, 20% of a page 2000 px wide
     };
     guard = install();
     turn();
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(1);
     guard.uninstall();
     seen = [];
     guard = install({ page: () => ({ width: 2000, height: 1000 }) });

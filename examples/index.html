@@ -37,7 +37,6 @@
   let raw = false;
   // what the current lock really has, which can differ from what was asked for
   let rawNow = '';
-  const limits = MouseSpikeGuard.viewThreshold();
   canvas.addEventListener('click', () => {
     if (document.pointerLockElement === canvas) return;
     const refused = (e) => console.warn('pointer lock refused:', e);
@@ -110,7 +109,7 @@
       `   raw input in this lock: ${locked ? rawNow || '...' : '-'}`,
       '',
       `dropped: ${stats ? stats.dropped : '-'}   largest: ${stats ? Math.round(stats.max) + ' px' : '-'}`,
-      `speed check limits for this window: x ${Math.round(limits().x)} px, y ${Math.round(limits().y)} px`,
+      `a jump back to the centre here: at least ${Math.round(innerWidth / 3)} px across or ${Math.round(innerHeight / 3)} px up or down`,
       `last movementX the game saw: ${lastDX}`,
     ].join('\n');
     requestAnimationFrame(frame);

@@ -1,135 +1,85 @@
-import { describe, expect, it } from 'vitest';
-import { createSpikeFilter, type SpikeFilter, type SpikeReason } from '../src/core';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createSpikeFilter, type SpikeFilter } from '../src/core';
 
-/** The page the fake jumps were measured on: 1536 x 802 px. */
+// The movements below are what Chrome on Windows reported in the lab, on a page of 1536 x 802 px.
 const page = () => ({ width: 1536, height: 802 });
 
-/**
- * Feed movements as [dx, dy, ms since the movement before], as Chrome reported them in the measurements, and return
- * what the filter said about each.
- */
+/** The movements' clock in ms. */
 let clock = 0;
-const feed = (filter: SpikeFilter, moves: [number, number, number][]): (SpikeReason | null)[] =>
-  moves.map(([dx, dy, gap]) => filter.check(dx, dy, (clock += gap)));
-
-describe('the recentring check', () => {
-  it('drops both jumps back to the centre that come right after a movement', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[10, 0, 7], [10, 0, 7], [544, -2, 0.7], [0, -2, 0.2], [545, 1, 0.1], [20, 1, 3.4]])).toEqual([
-      null, null, 'recentre', null, 'recentre', null,
-    ]);
-    expect(f.stats).toEqual({ dropped: 2, recentred: 2, max: Math.hypot(545, 1) });
-  });
-
-  it('drops the jump along either axis, and however small the page', () => {
-    const tall = createSpikeFilter({ page });
-    expect(feed(tall, [[0, 10, 7], [0, 289, 0.6]])).toEqual([null, 'recentre']);
-    const small = createSpikeFilter({ page: () => ({ width: 532, height: 314 }) });
-    expect(feed(small, [[34, 0, 7], [34, 0, 7], [194, -2, 0.5]])).toEqual([null, null, 'recentre']);
-  });
-
-  it('drops the second of two jumps that come back to back', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[72, 0, 7], [552, -2, 0.4], [560, -2, 0.2]])).toEqual([null, 'recentre', 'recentre']);
-  });
-
-  it('drops a jump at the moment of locking: the first movement, from where the click was to the centre', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[-716, 9, 1000], [20, 1, 5]])).toEqual(['recentre', null]);
-    f.reset();
-    expect(feed(f, [[52, 0, 1000], [20, 0, 7]])).toEqual([null, null]);
-  });
-
-  it('keeps a movement of the same size that comes a frame later, as part of a fast turn', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[400, 0, 7], [480, 0, 7], [540, 0, 7]])).toEqual([null, null, null]);
-  });
-
-  it('runs only when it is given the page size', () => {
-    const turn: [number, number, number][] = [[500, 0, 7], [500, 0, 7], [540, 0, 0.5]];
-    expect(feed(createSpikeFilter(), turn)).toEqual([null, null, null]);
-    expect(feed(createSpikeFilter({ page }), turn)).toEqual([null, null, 'recentre']);
-  });
-
-  it('ignores a page size it does not know', () => {
-    const f = createSpikeFilter({ page: () => ({ width: 0, height: 0 }) });
-    expect(feed(f, [[0, 0, 7], [10, 0, 0.5]])).toEqual([null, null]);
-  });
+beforeEach(() => {
+  clock = 1000;
 });
 
-describe('the speed check', () => {
-  it('drops a movement far too sudden for a hand, whatever its cause', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[5, 0, 7], [5, 0, 7], [2000, 0, 7]])).toEqual([null, null, 'speed']);
-    expect(f.stats).toEqual({ dropped: 1, recentred: 0, max: 2000 });
-  });
-
-  it('never drops a movement within the threshold', () => {
-    expect(feed(createSpikeFilter(), [[1, 0, 7], [300, 0, 0.5]])).toEqual([null, null]);
-  });
-
-  it('keeps a stalled frame that brings several frames of movement at once', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[56, 0, 7], [56, 0, 7], [56, 0, 7], [344, 0, 43], [56, 0, 7]])).toEqual([null, null, null, null, null]);
-  });
-
-  it('keeps a fast movement right after the tiny one Chrome sends when it moves the cursor back', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[100, 0, 7], [181, 1, 7], [358, 0, 7], [0, -2, 0.2], [388, 1, 6.8]])).toEqual([
-      null, null, null, null, null,
-    ]);
-  });
-
-  it('keeps the next frames of a flick out of stillness, even at 60 frames a second', () => {
-    const f = createSpikeFilter({ page });
-    expect(feed(f, [[35, 0, 500], [532, 0, 16.7], [700, 0, 16.7], [400, 0, 16.7]])).toEqual([null, null, null, null]);
-  });
-
-  it('lets a hand that really is that fast through a frame later', () => {
-    const f = createSpikeFilter();
-    expect(feed(f, [[5, 0, 7], [5, 0, 7], [400, 0, 7], [400, 0, 7]])).toEqual([null, null, 'speed', null]);
-  });
-
-  it('drops every fake of a burst, not just the first', () => {
-    const f = createSpikeFilter();
-    expect(feed(f, [[5, 0, 7], [5, 0, 7], [900, 0, 7], [900, 0, 0.3]])).toEqual([null, null, 'speed', 'speed']);
-  });
-
-  it('does not judge the first movement after stillness', () => {
-    const f = createSpikeFilter();
-    expect(feed(f, [[5, 0, 7], [400, 0, 150]])).toEqual([null, null]);
-  });
-
-  it('judges each axis on its own, so a vertical jump in the middle of a horizontal turn is caught', () => {
-    const f = createSpikeFilter({ threshold: { x: 300, y: 150 } });
-    expect(feed(f, [[60, 1, 7], [60, 2, 7], [40, 246, 7]])).toEqual([null, null, 'speed']);
-  });
-
-  it('judges the size of a movement, not its direction', () => {
-    expect(feed(createSpikeFilter(), [[-3, 0, 7], [-3, 0, 7], [-900, 0, 7]])).toEqual([null, null, 'speed']);
-  });
-
-  it('takes one number as the limit for both axes, or asks a function on every movement', () => {
-    expect(feed(createSpikeFilter({ threshold: 500 }), [[1, 0, 7], [1, 0, 7], [450, 0, 7], [0, 1, 200], [0, 1, 7], [0, 600, 7]])).toEqual([
-      null, null, null, null, null, 'speed',
-    ]);
-    let limit = 1000;
-    const f = createSpikeFilter({ threshold: () => ({ x: limit, y: limit }) });
-    expect(feed(f, [[1, 0, 7], [1, 0, 7], [500, 0, 7]])).toEqual([null, null, null]);
-    limit = 200;
-    expect(feed(f, [[1, 0, 200], [1, 0, 7], [500, 0, 7]])).toEqual([null, null, 'speed']);
-  });
-});
+/** Feed movements, each `gap` ms after the one before, and return which were kept. */
+const feed = (filter: SpikeFilter, moves: [dx: number, dy: number, gap: number][]): boolean[] =>
+  moves.map(([dx, dy, gap]) => filter.accept(dx, dy, (clock += gap)));
 
 describe('createSpikeFilter', () => {
-  it('answers accept with true to keep a movement and false to drop it', () => {
-    const f = createSpikeFilter({ page });
-    expect(f.accept(10, 0, (clock += 7))).toBe(true);
-    expect(f.accept(544, 0, (clock += 0.5))).toBe(false);
+  it('drops a jump back to the centre that comes within 2 ms of the movement before, and its twin', () => {
+    const filter = createSpikeFilter({ page });
+    // a turn at 143 Hz; Chrome slips in 545 px (35% of the width), its echo, and the same jump again
+    expect(feed(filter, [[30, 1, 7], [31, 0, 7], [545, 1, 0.4], [0, -2, 0.1], [544, 0, 0.1], [29, 1, 6.5]])).toEqual([
+      true, true, false, true, false, true,
+    ]);
+    expect(filter.stats).toEqual({ dropped: 2, max: Math.hypot(545, 1) });
   });
 
-  it('keeps guarding after a movement with a missing coordinate', () => {
-    const f = createSpikeFilter();
-    expect(feed(f, [[NaN, NaN, 7], [1, 0, 7], [2000, 0, 7]])).toEqual([null, null, 'speed']);
+  it('recognises a vertical jump by the height of the page', () => {
+    const filter = createSpikeFilter({ page });
+    expect(feed(filter, [[0, 12, 7], [1, 289, 0.5], [0, 11, 7]])).toEqual([true, false, true]);
+  });
+
+  it('drops a jump at the moment of locking, which arrives as the first movement', () => {
+    const filter = createSpikeFilter({ page });
+    // the player clicked 716 px right of the centre while moving
+    expect(feed(filter, [[-716, 9, 300], [20, 0, 5]])).toEqual([false, true]);
+    filter.reset();
+    expect(feed(filter, [[52, 3, 300]])).toEqual([true]);
+  });
+
+  it('keeps every real movement that comes a frame after the one before, however large', () => {
+    const filter = createSpikeFilter({ page });
+    // a flick at 60 Hz that starts slowly and then covers more than a third of the page in one frame
+    expect(feed(filter, [[-5, 0, 16], [-106, 1, 30], [-334, 4, 15], [-620, 6, 16], [-700, 9, 8], [-148, -9, 3]])).toEqual(
+      Array(6).fill(true),
+    );
+    expect(filter.stats.dropped).toBe(0);
+  });
+
+  it('keeps the small real movements that follow another within 2 ms', () => {
+    const filter = createSpikeFilter({ page });
+    expect(feed(filter, [[300, 0, 7], [0, -2, 0.1], [-112, 1, 1.8], [-30, 1, 1]])).toEqual([true, true, true, true]);
+  });
+
+  it('drops jumps larger than half the page too, as page zoom can make them', () => {
+    const filter = createSpikeFilter({ page });
+    expect(feed(filter, [[10, 0, 7], [900, 0, 0.5]])).toEqual([true, false]);
+  });
+
+  it('follows the page as it is resized', () => {
+    let width = 1536;
+    const filter = createSpikeFilter({ page: () => ({ width, height: 802 }) });
+    expect(feed(filter, [[10, 0, 7], [190, 0, 0.5]])).toEqual([true, true]);
+    width = 532;
+    expect(feed(filter, [[10, 0, 7], [190, 0, 0.5]])).toEqual([true, false]);
+  });
+
+  it('ignores an axis whose size is unknown', () => {
+    const filter = createSpikeFilter({ page: () => ({ width: 0, height: NaN }) });
+    expect(feed(filter, [[10, 0, 7], [3000, 3000, 0.5]])).toEqual([true, true]);
+  });
+
+  it('does not let a missing coordinate poison the result', () => {
+    const filter = createSpikeFilter({ page });
+    expect(filter.accept(NaN, 5, 1000)).toBe(true);
+    expect(filter.accept(NaN, 300, 1000.5)).toBe(false);
+    expect(filter.stats.max).toBe(300);
+  });
+
+  it('asks for the page size only when a movement could be a jump', () => {
+    let asked = 0;
+    const filter = createSpikeFilter({ page: () => (asked++, page()) });
+    feed(filter, [[10, 0, 7], [12, 0, 7], [11, 0, 7]]);
+    expect(asked).toBe(1); // the first movement only
   });
 });

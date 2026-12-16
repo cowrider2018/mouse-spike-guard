@@ -100,8 +100,9 @@
     if (!locked()) return;
     const gap = e.timeStamp - lastT;
     lastT = e.timeStamp;
-    const band = (d, size) => Math.abs(d) >= 0.33 * size && Math.abs(d) <= 0.52 * size;
-    if ((band(e.movementX, innerWidth) || band(e.movementY, innerHeight)) && (first || gap < 2)) {
+    // the guard's rule: at least a third of the page, as the first movement of a lock or within 2 ms of the one before
+    const jump = (d, size) => Math.abs(d) >= 0.33 * size;
+    if ((jump(e.movementX, innerWidth) || jump(e.movementY, innerHeight)) && (first || gap < 2)) {
       fakes++;
       largest = Math.max(largest, Math.abs(e.movementX), Math.abs(e.movementY));
     }

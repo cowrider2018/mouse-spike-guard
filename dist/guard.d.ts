@@ -6,10 +6,10 @@
  * movement the spike filter drops. It only acts while the pointer is locked, so hover and UI are never touched.
  * The one listener it cannot get ahead of is a capture listener on the window added before it: install it first.
  *
- * Unless told otherwise, it reads the page's size (see view.ts): to recognise the browser's jump back to the centre,
- * and to set the speed check's limits, since a fake jump grows and shrinks with the page.
+ * Unless told otherwise, it reads the tab's page size (see view.ts), since the browser's jump back to the centre
+ * grows and shrinks with the page.
  */
-import { type PageSize, type SpikeOptions, type SpikeReason, type SpikeStats, type Threshold } from './core.js';
+import { type PageSize, type SpikeStats } from './core.js';
 /** What onSpike is told about a dropped movement. */
 export interface SpikeInfo {
     /** The event type, such as 'pointermove' or 'mousemove'. */
@@ -18,17 +18,10 @@ export interface SpikeInfo {
     dy: number;
     /** Length of the movement in px. */
     size: number;
-    /** 'recentre' for the browser's jump back to the centre, 'speed' for a movement too sudden for a hand. */
-    reason: SpikeReason;
     event: MouseEvent;
 }
-export interface GuardOptions extends SpikeOptions {
-    /**
-     * Movements up to this many px along an axis are never dropped. Default: viewThreshold(target), a quarter of the
-     * page's width and height, between 100 and 300 px.
-     */
-    threshold?: Threshold;
-    /** The page's size, for the recentring check. Default: pageSize(target), the tab's page. */
+export interface GuardOptions {
+    /** The page's size, asked whenever a movement could be a jump back to the centre. Default: pageSize(target). */
     page?: () => PageSize;
     /** The window to guard. Default: the global window. */
     target?: Window;
@@ -39,8 +32,8 @@ export interface GuardOptions extends SpikeOptions {
     /**
      * Ask for raw input on every pointer lock on the page, including the ones an engine requests itself, and lock
      * without it where the browser does not support it. In Chrome on Windows this removes the cause of the fake jumps,
-     * since the browser then stops moving the hidden cursor back to the centre. It also turns off the system's mouse
-     * acceleration, which changes how the mouse feels, so it is off by default.
+     * since the browser then stops moving the hidden cursor back to the centre. It also bypasses the pointer speed and
+     * acceleration players have set in their system, which changes how the mouse feels, so it is off by default.
      */
     rawInput?: boolean;
 }

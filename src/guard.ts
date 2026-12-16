@@ -6,20 +6,12 @@
  * movement the spike filter drops. It only acts while the pointer is locked, so hover and UI are never touched.
  * The one listener it cannot get ahead of is a capture listener on the window added before it: install it first.
  *
- * Unless told otherwise, it reads the page's size (see view.ts): to recognise the browser's jump back to the centre,
- * and to set the speed check's limits, since a fake jump grows and shrinks with the page.
+ * Unless told otherwise, it reads the tab's page size (see view.ts), since the browser's jump back to the centre
+ * grows and shrinks with the page.
  */
-import {
-  createSpikeFilter,
-  type PageSize,
-  type SpikeFilter,
-  type SpikeOptions,
-  type SpikeReason,
-  type SpikeStats,
-  type Threshold,
-} from './core.js';
+import { createSpikeFilter, type PageSize, type SpikeFilter, type SpikeStats } from './core.js';
 import { rawInputForAllLocks } from './lock.js';
-import { pageSize, viewThreshold } from './view.js';
+import { pageSize } from './view.js';
 
 /** What onSpike is told about a dropped movement. */
 export interface SpikeInfo {
@@ -29,18 +21,11 @@ export interface SpikeInfo {
   dy: number;
   /** Length of the movement in px. */
   size: number;
-  /** 'recentre' for the browser's jump back to the centre, 'speed' for a movement too sudden for a hand. */
-  reason: SpikeReason;
   event: MouseEvent;
 }
 
-export interface GuardOptions extends SpikeOptions {
-  /**
-   * Movements up to this many px along an axis are never dropped. Default: viewThreshold(target), a quarter of the
-   * page's width and height, between 100 and 300 px.
-   */
-  threshold?: Threshold;
-  /** The page's size, for the recentring check. Default: pageSize(target), the tab's page. */
+export interface GuardOptions {
+  /** The page's size, asked whenever a movement could be a jump back to the centre. Default: pageSize(target). */
   page?: () => PageSize;
   /** The window to guard. Default: the global window. */
   target?: Window;
@@ -51,8 +36,8 @@ export interface GuardOptions extends SpikeOptions {
   /**
    * Ask for raw input on every pointer lock on the page, including the ones an engine requests itself, and lock
    * without it where the browser does not support it. In Chrome on Windows this removes the cause of the fake jumps,
-   * since the browser then stops moving the hidden cursor back to the centre. It also turns off the system's mouse
-   * acceleration, which changes how the mouse feels, so it is off by default.
+   * since the browser then stops moving the hidden cursor back to the centre. It also bypasses the pointer speed and
+   * acceleration players have set in their system, which changes how the mouse feels, so it is off by default.
    */
   rawInput?: boolean;
 }
@@ -74,13 +59,12 @@ export function install(options: GuardOptions = {}): Guard {
   const win = options.target ?? window;
   const doc = win.document;
   const types = options.events ?? DEFAULT_EVENTS;
-  const threshold = options.threshold ?? viewThreshold(win);
   const page = options.page ?? pageSize(win);
   // one filter per event type: pointermove and mousemove report the same movement, and must not see each other's
   const filters = new Map<string, SpikeFilter>();
   const stats: Record<string, SpikeStats> = {};
   for (const type of types) {
-    const filter = createSpikeFilter({ ...options, threshold, page });
+    const filter = createSpikeFilter({ page });
     filters.set(type, filter);
     stats[type] = filter.stats;
   }
@@ -92,10 +76,9 @@ export function install(options: GuardOptions = {}): Guard {
     const m = e as MouseEvent;
     const dx = m.movementX || 0;
     const dy = m.movementY || 0;
-    const reason = filters.get(e.type)!.check(dx, dy, e.timeStamp);
-    if (!reason) return;
+    if (filters.get(e.type)!.accept(dx, dy, e.timeStamp)) return;
     e.stopImmediatePropagation();
-    options.onSpike?.({ type: e.type, dx, dy, size: Math.hypot(dx, dy), reason, event: m });
+    options.onSpike?.({ type: e.type, dx, dy, size: Math.hypot(dx, dy), event: m });
   };
   // every lock starts afresh: its first movement is where a jump at the moment of locking shows up
   const onLockChange = (): void => {
