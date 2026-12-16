@@ -20,53 +20,79 @@ var __spreadValues = (a, b) => {
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
 // src/core.ts
-var DEFAULTS = Object.freeze({ threshold: 300, ratio: 6, calmMs: 100 });
-function isSpike(size, prev, gap, options = DEFAULTS) {
-  var _a, _b, _c;
-  return rule(
-    size,
-    prev,
-    gap,
-    (_a = options.threshold) != null ? _a : DEFAULTS.threshold,
-    (_b = options.ratio) != null ? _b : DEFAULTS.ratio,
-    (_c = options.calmMs) != null ? _c : DEFAULTS.calmMs
-  );
-}
+var DEFAULTS = Object.freeze({
+  threshold: 300,
+  ratio: 6,
+  calmMs: 100
+});
+var RECENTRE_MIN = 0.33;
+var RECENTRE_MAX = 0.52;
+var BURST_MS = 2;
+var MIN_GAP_MS = 2;
+var WINDOW_MS = 20;
+var VOUCH_MS = 3;
 function createSpikeFilter(options = {}) {
   var _a, _b, _c;
   const ratio = (_a = options.ratio) != null ? _a : DEFAULTS.ratio;
   const calmMs = (_b = options.calmMs) != null ? _b : DEFAULTS.calmMs;
   const limits = toLimits((_c = options.threshold) != null ? _c : DEFAULTS.threshold);
-  const stats = { dropped: 0, max: 0 };
-  let prevX = 0;
-  let prevY = 0;
+  const page = options.page;
+  const stats = { dropped: 0, recentred: 0, max: 0 };
+  let kept = [];
+  let vouch = null;
   let prevAt = -Infinity;
-  return {
-    accept(dx, dy, time) {
-      const x = Math.abs(dx) || 0;
-      const y = Math.abs(dy) || 0;
-      const gap = time - prevAt;
-      const limit = limits();
-      const fake = rule(x, prevX, gap, limit.x, ratio, calmMs) || rule(y, prevY, gap, limit.y, ratio, calmMs);
-      prevX = x;
-      prevY = y;
-      prevAt = time;
-      if (fake) {
-        stats.dropped++;
-        stats.max = Math.max(stats.max, Math.hypot(x, y));
+  const inBand = (size, pageSide) => pageSide > 0 && size >= RECENTRE_MIN * pageSide && size <= RECENTRE_MAX * pageSide;
+  const check = (dx, dy, time) => {
+    const x = Math.abs(dx) || 0;
+    const y = Math.abs(dy) || 0;
+    const first = prevAt === -Infinity;
+    const gap = time - prevAt;
+    const calm = !(gap < calmMs);
+    let reason = null;
+    if (page && (first || gap < BURST_MS)) {
+      const { width, height } = page();
+      if (inBand(x, width) || inBand(y, height)) reason = "recentre";
+    }
+    const step = calm ? MIN_GAP_MS : Math.max(gap, MIN_GAP_MS);
+    const vx = x / step;
+    const vy = y / step;
+    if (!reason && !calm) {
+      let baseX = 0;
+      let baseY = 0;
+      for (const [at, sx, sy] of kept) {
+        if (prevAt - at > WINDOW_MS) continue;
+        baseX = Math.max(baseX, sx);
+        baseY = Math.max(baseY, sy);
       }
-      return !fake;
-    },
+      if (vouch && gap >= VOUCH_MS) {
+        baseX = Math.max(baseX, vouch[0]);
+        baseY = Math.max(baseY, vouch[1]);
+      }
+      const limit = limits();
+      if (x > limit.x && vx > ratio * baseX || y > limit.y && vy > ratio * baseY) reason = "speed";
+    }
+    if (calm) kept = [];
+    if (!reason) kept.push([time, vx, vy]);
+    kept = kept.filter(([at]) => time - at <= WINDOW_MS);
+    vouch = reason === "speed" ? [vx, vy] : null;
+    prevAt = time;
+    if (reason) {
+      stats.dropped++;
+      if (reason === "recentre") stats.recentred++;
+      stats.max = Math.max(stats.max, Math.hypot(x, y));
+    }
+    return reason;
+  };
+  return {
+    accept: (dx, dy, time) => check(dx, dy, time) === null,
+    check,
     reset() {
-      prevX = 0;
-      prevY = 0;
+      kept = [];
+      vouch = null;
       prevAt = -Infinity;
     },
     stats
   };
-}
-function rule(size, prev, gap, threshold, ratio, calmMs) {
-  return size > threshold && size > ratio * (gap < calmMs ? prev : 0);
 }
 function toLimits(threshold) {
   if (typeof threshold === "function") return threshold;
@@ -144,15 +170,16 @@ function viewThreshold(win = window, options = {}) {
 // src/guard.ts
 var DEFAULT_EVENTS = Object.freeze(["pointermove", "mousemove"]);
 function install(options = {}) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d;
   const win = (_a = options.target) != null ? _a : window;
   const doc = win.document;
   const types = (_b = options.events) != null ? _b : DEFAULT_EVENTS;
   const threshold = (_c = options.threshold) != null ? _c : viewThreshold(win);
+  const page = (_d = options.page) != null ? _d : pageSize(win);
   const filters = /* @__PURE__ */ new Map();
   const stats = {};
   for (const type of types) {
-    const filter = createSpikeFilter(__spreadProps(__spreadValues({}, options), { threshold }));
+    const filter = createSpikeFilter(__spreadProps(__spreadValues({}, options), { threshold, page }));
     filters.set(type, filter);
     stats[type] = filter.stats;
   }
@@ -164,9 +191,10 @@ function install(options = {}) {
     const m = e;
     const dx = m.movementX || 0;
     const dy = m.movementY || 0;
-    if (filters.get(e.type).accept(dx, dy, e.timeStamp)) return;
+    const reason = filters.get(e.type).check(dx, dy, e.timeStamp);
+    if (!reason) return;
     e.stopImmediatePropagation();
-    (_a2 = options.onSpike) == null ? void 0 : _a2.call(options, { type: e.type, dx, dy, size: Math.hypot(dx, dy), event: m });
+    (_a2 = options.onSpike) == null ? void 0 : _a2.call(options, { type: e.type, dx, dy, size: Math.hypot(dx, dy), reason, event: m });
   };
   const onLockChange = () => {
     for (const filter of filters.values()) filter.reset();
@@ -192,7 +220,6 @@ export {
   VIEW_DEFAULTS,
   createSpikeFilter,
   install,
-  isSpike,
   pageSize,
   requestRawPointerLock,
   viewThreshold

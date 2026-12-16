@@ -55,8 +55,12 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.code === 'KeyJ' && document.pointerLockElement === canvas) {
-      // what the browser bug looks like: one lone huge movement between normal ones
-      canvas.dispatchEvent(new MouseEvent('mousemove', { movementX: 2500, movementY: 0, bubbles: true }));
+      // what the browser bug looks like: a real movement, then within the same millisecond a jump
+      // as long as Chrome's trip back to the centre, about 36% of the page's width
+      const dir = lastDX < 0 ? -1 : 1;
+      const send = (dx) => canvas.dispatchEvent(new MouseEvent('mousemove', { movementX: dx, movementY: 0, bubbles: true }));
+      send(dir * 3);
+      send(dir * Math.round(innerWidth * 0.36));
     } else if (e.code === 'KeyG') {
       if (guard) { guard.uninstall(); guard = null; } else guard = MouseSpikeGuard.install();
     } else if (e.code === 'KeyR') {
@@ -100,13 +104,13 @@
     const locked = document.pointerLockElement === canvas;
     hud.textContent = [
       locked ? 'Mouse turns the view. Esc to release.' : 'Click to lock the mouse.',
-      'J  inject a fake jump of 2500 px (while locked)',
+      'J  inject a fake jump back to the centre (while locked)',
       `G  guard: ${guard ? 'ON' : 'OFF'}`,
       `R  raw input on the next lock: ${raw ? 'ON' : 'OFF'}`,
       `   raw input in this lock: ${locked ? rawNow || '...' : '-'}`,
       '',
       `dropped: ${stats ? stats.dropped : '-'}   largest: ${stats ? Math.round(stats.max) + ' px' : '-'}`,
-      `limits for this window: x ${Math.round(limits().x)} px, y ${Math.round(limits().y)} px`,
+      `speed check limits for this window: x ${Math.round(limits().x)} px, y ${Math.round(limits().y)} px`,
       `last movementX the game saw: ${lastDX}`,
     ].join('\n');
     requestAnimationFrame(frame);

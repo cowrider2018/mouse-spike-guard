@@ -6,9 +6,10 @@
  * movement the spike filter drops. It only acts while the pointer is locked, so hover and UI are never touched.
  * The one listener it cannot get ahead of is a capture listener on the window added before it: install it first.
  *
- * Unless a threshold is given, the limits follow the size of the page (see view.ts), since a fake jump does too.
+ * Unless told otherwise, it reads the page's size (see view.ts): to recognise the browser's jump back to the centre,
+ * and to set the speed check's limits, since a fake jump grows and shrinks with the page.
  */
-import { type SpikeOptions, type SpikeStats, type Threshold } from './core.js';
+import { type PageSize, type SpikeOptions, type SpikeReason, type SpikeStats, type Threshold } from './core.js';
 /** What onSpike is told about a dropped movement. */
 export interface SpikeInfo {
     /** The event type, such as 'pointermove' or 'mousemove'. */
@@ -17,6 +18,8 @@ export interface SpikeInfo {
     dy: number;
     /** Length of the movement in px. */
     size: number;
+    /** 'recentre' for the browser's jump back to the centre, 'speed' for a movement too sudden for a hand. */
+    reason: SpikeReason;
     event: MouseEvent;
 }
 export interface GuardOptions extends SpikeOptions {
@@ -25,6 +28,8 @@ export interface GuardOptions extends SpikeOptions {
      * page's width and height, between 100 and 300 px.
      */
     threshold?: Threshold;
+    /** The page's size, for the recentring check. Default: pageSize(target), the tab's page. */
+    page?: () => PageSize;
     /** The window to guard. Default: the global window. */
     target?: Window;
     /** The movement events to guard. Default: pointermove and mousemove. */

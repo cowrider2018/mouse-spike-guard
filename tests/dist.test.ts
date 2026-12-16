@@ -59,16 +59,16 @@ describe('mouse-spike-guard.js', () => {
     move(2);
     move(1500);
     guards.push(api.install());
+    move(2);
     move(1500);
-    move(1500);
-    expect(seen).toEqual([2, 1500, 1500]);
+    expect(seen).toEqual([2, 1500, 2]);
   });
 });
 
 describe('ESM build', () => {
   it('exports the whole API', () => {
     expect(Object.keys(esm).sort()).toEqual(
-      ['DEFAULTS', 'DEFAULT_EVENTS', 'VIEW_DEFAULTS', 'createSpikeFilter', 'install', 'isSpike', 'pageSize', 'requestRawPointerLock', 'viewThreshold'].sort(),
+      ['DEFAULTS', 'DEFAULT_EVENTS', 'VIEW_DEFAULTS', 'createSpikeFilter', 'install', 'pageSize', 'requestRawPointerLock', 'viewThreshold'].sort(),
     );
   });
 

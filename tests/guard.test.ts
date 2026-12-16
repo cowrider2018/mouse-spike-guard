@@ -12,11 +12,14 @@ const setLock = (el: Element | null): void => {
   document.dispatchEvent(new Event('pointerlockchange'));
 };
 
-const move = (dx: number, dy: number, type = 'mousemove', pointerType = 'mouse'): void => {
+/** The events' clock in ms: each movement comes `after` ms after the one before, 7 ms (a frame at 143 Hz) unless told. */
+let clock = 0;
+
+const move = (dx: number, dy: number, { type = 'mousemove', pointerType = 'mouse', after = 7 } = {}): void => {
   const init = { movementX: dx, movementY: dy, bubbles: true };
-  canvas.dispatchEvent(
-    type.startsWith('pointer') ? new PointerEvent(type, { ...init, pointerType }) : new MouseEvent(type, init),
-  );
+  const event = type.startsWith('pointer') ? new PointerEvent(type, { ...init, pointerType }) : new MouseEvent(type, init);
+  Object.defineProperty(event, 'timeStamp', { value: (clock += after) });
+  canvas.dispatchEvent(event);
 };
 
 /** Resize the page, as happy-dom allows. */
@@ -44,31 +47,39 @@ afterEach(() => {
 });
 
 describe('install', () => {
+  // the page is 1024 x 768 unless a test resizes it; a jump back to the centre is about 35% of it
+
   it("stops a fake jump before the game's listener sees it, and lets real movements through", () => {
     guard = install();
     move(3, 4);
-    move(1500, 20);
+    move(10, 0);
+    move(360, 0, { after: 0.5 });
     move(5, 0);
     expect(seen).toEqual([
       ['mousemove', 3, 4],
+      ['mousemove', 10, 0],
       ['mousemove', 5, 0],
     ]);
-    expect(guard.stats.mousemove).toEqual({ dropped: 1, max: Math.hypot(1500, 20) });
+    expect(guard.stats.mousemove).toEqual({ dropped: 1, recentred: 1, max: 360 });
   });
 
   it('leaves every movement alone while the pointer is not locked', () => {
     guard = install();
     setLock(null);
-    move(1500, 0);
-    expect(seen).toEqual([['mousemove', 1500, 0]]);
+    move(10, 0);
+    move(360, 0, { after: 0.5 });
+    expect(seen).toEqual([
+      ['mousemove', 10, 0],
+      ['mousemove', 360, 0],
+    ]);
   });
 
   it('guards pointermove and mousemove each on their own', () => {
     guard = install();
-    move(2, 0, 'pointermove');
-    move(2, 0, 'mousemove');
-    move(900, 0, 'pointermove');
-    move(900, 0, 'mousemove');
+    move(2, 0, { type: 'pointermove' });
+    move(2, 0, { type: 'mousemove', after: 0 });
+    move(360, 0, { type: 'pointermove', after: 0.5 });
+    move(360, 0, { type: 'mousemove', after: 0 });
     expect(seen.map(([type, dx]) => `${type} ${dx}`)).toEqual(['pointermove 2', 'mousemove 2']);
     expect(guard.stats.pointermove.dropped).toBe(1);
     expect(guard.stats.mousemove.dropped).toBe(1);
@@ -76,58 +87,85 @@ describe('install', () => {
 
   it('ignores touch and pen, which cannot be pointer-locked', () => {
     guard = install();
-    move(2, 0, 'pointermove');
-    move(2000, 0, 'pointermove', 'touch');
-    move(10, 0, 'pointermove');
-    expect(seen.map(([, dx]) => dx)).toEqual([2, 2000, 10]);
+    move(2, 0, { type: 'pointermove' });
+    move(360, 0, { type: 'pointermove', pointerType: 'touch', after: 0.5 });
+    move(10, 0, { type: 'pointermove' });
+    expect(seen.map(([, dx]) => dx)).toEqual([2, 360, 10]);
     expect(guard.stats.pointermove.dropped).toBe(0);
   });
 
-  it('starts from stillness again after every lock change', () => {
+  it('starts afresh on every lock, where a jump from the click to the centre shows up as the first movement', () => {
     guard = install();
-    move(0, 2);
-    move(0, 900); // dropped
-    move(0, 900); // the hand really is that fast
+    move(10, 0);
     setLock(canvas);
-    move(0, 900); // first after a relock
-    expect(seen.map(([, , dy]) => dy)).toEqual([2, 900]);
-    expect(guard.stats.mousemove.dropped).toBe(2);
+    move(-430, 0, { after: 300 }); // dropped: the cursor was 430 px right of the centre when the lock began
+    move(20, 0);
+    setLock(canvas);
+    move(52, 0, { after: 300 }); // a real first movement
+    expect(seen.map(([, dx]) => dx)).toEqual([10, 20, 52]);
+    expect(guard.stats.mousemove.recentred).toBe(1);
   });
 
-  it('reports each dropped movement to onSpike', () => {
+  it('tells onSpike what it dropped and why', () => {
     const spikes: SpikeInfo[] = [];
     guard = install({ onSpike: (info) => spikes.push(info) });
     move(0, 1);
-    move(-600, 800);
-    expect(spikes).toHaveLength(1);
-    expect(spikes[0]).toMatchObject({ type: 'mousemove', dx: -600, dy: 800, size: 1000 });
+    move(-600, 800, { after: 0.5 });
+    move(0, 1);
+    move(2000, 0);
+    expect(spikes.map((s) => [s.dx, s.dy, s.reason])).toEqual([
+      [-600, 800, 'speed'],
+      [2000, 0, 'speed'],
+    ]);
+    expect(spikes[0]).toMatchObject({ type: 'mousemove', size: 1000 });
     expect(spikes[0].event).toBeInstanceOf(MouseEvent);
+    move(0, 1);
+    move(0, 290, { after: 0.5 });
+    expect(spikes[2]).toMatchObject({ dy: 290, reason: 'recentre' });
   });
 
-  it('takes the filter limits from its options', () => {
+  it('takes the speed check limits from its options', () => {
     guard = install({ threshold: 2000 });
     move(0, 1);
     move(1500, 0);
     expect(seen).toHaveLength(2);
   });
 
-  it('sets its limits from the size of the page, so a small window catches a small fake jump', () => {
+  it('recognises the jump back to the centre however large or small the page is', () => {
     guard = install();
     setViewport(527, 307);
-    move(2, 0);
-    move(210, 0); // a jump of about 35% of 527 px
+    move(34, 0);
+    move(34, 0);
+    move(190, 0, { after: 0.5 }); // 36% of 527 px
     setViewport(1536, 703);
-    move(2, 0);
-    move(210, 0); // a real fast movement in a large window
+    move(50, 0);
+    move(210, 0); // a real fast movement
     move(1, 2);
-    move(1, 246); // a vertical jump of about 35% of 703 px
-    expect(seen.map(([, dx, dy]) => [dx, dy])).toEqual([[2, 0], [2, 0], [210, 0], [1, 2]]);
+    move(1, 246, { after: 0.5 }); // 35% of 703 px
+    expect(seen.map(([, dx, dy]) => [dx, dy])).toEqual([[34, 0], [34, 0], [50, 0], [210, 0], [1, 2]]);
+    expect(guard.stats.mousemove.recentred).toBe(2);
+  });
+
+  it('takes the page size from its options', () => {
+    const turn = () => {
+      move(600, 0);
+      move(600, 0);
+      move(700, 0, { after: 0.5 }); // 68% of the real page, 35% of a page 2000 px wide
+    };
+    guard = install();
+    turn();
+    expect(seen).toHaveLength(3);
+    guard.uninstall();
+    seen = [];
+    guard = install({ page: () => ({ width: 2000, height: 1000 }) });
+    turn();
+    expect(seen).toHaveLength(2);
   });
 
   it('guards only the event types it is given', () => {
     guard = install({ events: ['pointermove'] });
-    move(0, 1, 'mousemove');
-    move(1500, 0, 'mousemove');
+    move(0, 1);
+    move(0, 290, { after: 0.5 });
     expect(seen).toHaveLength(2);
     expect(guard.stats.mousemove).toBeUndefined();
   });
@@ -136,7 +174,7 @@ describe('install', () => {
     guard = install();
     guard.uninstall();
     move(0, 1);
-    move(1500, 0);
+    move(0, 290, { after: 0.5 });
     expect(seen).toHaveLength(2);
   });
 });
